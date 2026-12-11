@@ -1,0 +1,2603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glass toolbar morph</title>
+<meta name="claude:search" content="An interactive prototype, with an asset detail bar and a more menu popover, including a search mode with an on-screen keyboard, of a liquid glass bottom toolbar in a dark crypto wallet screen. Tapping one of four action icons morphs the toolbar into a round back button and a wide blue Add Wallet button, or into back, Accelerate and Share, with the two glass shapes briefly melting together. Sliders adjust speed and how gooey the merge is. Below it, the full Flutter source with copy buttons.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: product prototype, quiet page around one working phone screen
+   IDEA: a device on a desk, the toolbar is the thing to play with
+   PICTURE: the phone itself, colourful token list scrolling under glass
+   COLOUR and TYPE: near-black #0b0b1a, wallet blue #3d3df5, Poppins for UI, Inter for notes
+   LAYOUT: phone left, controls and notes right; stacks under 760px */
+:root{color-scheme:light dark;--bg:light-dark(#eceef3,#07070f);--ink:light-dark(#10111a,#e8e9f2);--mute:light-dark(#5b5e6e,#9093a6);--line:light-dark(#d4d7e0,#23253a);--blue:#3d3df5}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:1040px;margin:0 auto;padding:clamp(20px,4vw,48px) max(4vw,16px);display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+@media(max-width:760px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.phone{position:relative;width:100%;max-width:400px;aspect-ratio:400/820;border-radius:44px;background:#0b0b1a;border:10px solid #1b1c2b;box-shadow:0 30px 60px -20px rgba(0,0,0,.55);overflow:hidden;margin:0 auto}
+.page{position:absolute;inset:0;background:#0d0d1e;overflow:hidden;will-change:transform}
+.page.off{display:none}
+.scroll{position:absolute;inset:0;overflow-y:auto;padding:118px 18px 130px;scrollbar-width:none;color:#fff;font-family:Poppins,sans-serif}
+.scroll::-webkit-scrollbar{display:none}
+.dim{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
+/* Header: flat at rest; once content scrolls under it, each control lifts into glass (--g 0 to 1) */
+.hdr{position:absolute;left:0;right:0;top:0;height:112px;padding:56px 14px 0;display:flex;align-items:center;justify-content:space-between;pointer-events:none}
+.hdr>*{pointer-events:auto}
+.edge{position:absolute;left:0;right:0;top:0;height:150px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);background:linear-gradient(rgba(13,13,30,.95) 35%,rgba(13,13,30,0));mask-image:linear-gradient(#000 50%,transparent);-webkit-mask-image:linear-gradient(#000 50%,transparent);opacity:var(--g,0);pointer-events:none}
+.gl{position:relative;display:flex;align-items:center;gap:10px;height:46px;padding:0 6px;border:0;background:none;color:#fff;font:500 16px Poppins,sans-serif;border-radius:23px;cursor:pointer}
+.gl::before{content:"";position:absolute;inset:0;border-radius:inherit;backdrop-filter:blur(10px) saturate(170%);-webkit-backdrop-filter:blur(10px) saturate(170%);background:rgba(44,44,74,.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(255,255,255,.12),0 6px 16px -6px rgba(0,0,0,.6);opacity:var(--g,0);transform:scale(calc(.85 + .15*var(--g,0)));z-index:-1}
+.gl.pad{padding:0 14px 0 5px}.gl.ic{width:46px;justify-content:center;padding:0}.gl.grp{padding:0 6px}
+.gl svg{width:24px;height:24px}
+.gl:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.av{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#f6a,#7af);flex:none}
+.ttl{font:600 18px Poppins,sans-serif;opacity:var(--t,0);position:absolute;left:50%;transform:translateX(-50%);top:68px;white-space:nowrap}
+.bal{font:700 34px/1.1 Poppins,sans-serif;margin:6px 0 6px}
+.up{color:#25d3a8;font-size:14px}.dn{color:#ff5b5b}
+.tabs{display:flex;gap:18px;margin:26px 0 8px;font-size:15px;color:#8d8fa8}.tabs b{color:#fff;border-bottom:2px solid #fff;padding-bottom:6px;font-weight:600}
+.tok{display:flex;align-items:center;gap:12px;padding:12px 0;cursor:pointer;border-radius:14px}
+.tok i{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;font:600 13px Inter,sans-serif;font-style:normal;color:#fff}
+.tok .nm{font-weight:600;font-size:16px;line-height:1.3}.tok small{display:block;color:#8d8fa8;font:400 13px Inter,sans-serif}
+.tok small em{font-style:normal;background:#2a2b3f;border-radius:5px;padding:0 5px;margin-right:6px;color:#cfd0e0}
+.tok .amt{margin-left:auto;text-align:right;font-weight:600;white-space:nowrap}.tok .amt small{font-size:12px}
+.coin{display:flex;align-items:center;gap:14px;margin-bottom:18px}.coin i{width:52px;height:52px;border-radius:50%;background:#f7931a;display:grid;place-items:center;font:700 22px Inter;font-style:normal}
+.coin h3{margin:0;font:600 26px/1.1 Poppins}.coin .r{margin-left:auto;text-align:right;font:600 24px Poppins}.coin .r small{display:block;font:400 13px Inter;color:#8d8fa8}
+.chart{height:230px;margin:0 -18px 14px;position:relative}.chart svg{position:absolute;inset:0;width:100%;height:100%}
+.sec{display:flex;justify-content:space-between;align-items:center;margin:14px 0 6px;font-weight:600;font-size:18px}.sec span{font:400 13px Inter;color:#8d8fa8}
+.mw{font:700 30px/1.1 Poppins;margin:0 0 22px}
+.wc{display:flex;align-items:center;gap:14px;background:#1d1e33;border-radius:18px;padding:14px 16px;margin-bottom:12px}
+.wc i{width:40px;height:40px;border-radius:50%;flex:none}.wc b{display:block;font-weight:500;font-size:16px}.wc small{color:#8d8fa8;font:400 13px Inter}
+.wc svg{margin-left:auto;width:20px;height:20px;flex:none}
+.bar{position:absolute;left:16px;right:16px;bottom:26px;height:51px;z-index:10;pointer-events:none}.bar .content{pointer-events:none} /* only the glass shapes take taps: the slider beside back must stay reachable */ /* above pages even mid-transition */
+.scrim{z-index:11}.menu{z-index:12}.kb{z-index:13}/* ---------- Persistent top glass (like the bottom bar, it never leaves with the page) ---------- */
+.hdr .gl{visibility:hidden}
+.tb{position:absolute;left:14px;right:14px;top:56px;height:51px;z-index:9;pointer-events:none}
+.ts{position:absolute;top:0;height:51px;border-radius:25.5px;pointer-events:auto;overflow:hidden;color:#fff}
+.ts::before{content:"";position:absolute;inset:0;border-radius:inherit;backdrop-filter:blur(10px) saturate(170%);-webkit-backdrop-filter:blur(10px) saturate(170%);background:rgba(44,44,74,.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(255,255,255,.12),0 6px 16px -6px rgba(0,0,0,.6);opacity:var(--tg,0);right:auto;width:var(--gw,100%)} /* --gw: glass can be narrower than the slot (home: only the avatar) */
+/* Header shrinks with the bottom bar (same .84 scale, same spring), nudged up */
+/* Centred titles shrink around the centre; the side buttons shrink toward their own edge, so they stay pinned to the sides */
+.hdr{transform-origin:50% 81.5px;transform:translateY(calc(-6px*var(--mini,0))) scale(calc(1 - .16*var(--mini,0)))}
+.tb{transform:translateY(calc(-6px*var(--mini,0)))}
+.tb>.ts{scale:calc(1 - .16*var(--mini,0))}#tL,#tS{transform-origin:0 50%}#tR{transform-origin:100% 50%}
+#tL{left:0}#tR{right:0}#tS{left:0;width:51px}#tS>*{left:0}
+.ts>*{position:absolute;top:0;height:51px;display:flex;align-items:center;border:0;background:none;color:#fff;cursor:pointer;padding:0;font:500 16px Poppins,sans-serif;white-space:nowrap}
+#tL>*{left:0}#tR>*{right:0}
+.ts>* svg{width:24px;height:24px}
+.ts .one{width:51px;justify-content:center}
+.ts button:focus-visible{outline:2px solid #fff;outline-offset:-3px;border-radius:25.5px}
+.tname{gap:10px;padding:0 14px 0 7px}
+.ts span button{position:static;background:none;border:0;color:#fff;height:51px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.cpa{display:inline-flex;align-items:center;gap:4px;border:0;background:none;color:#8d8fa8;font:400 13px Inter,sans-serif;padding:4px 6px;margin:-4px -6px;border-radius:8px;cursor:pointer;min-height:30px}
+.cpa em{font-style:normal;background:#2a2b3f;border-radius:5px;padding:0 5px;margin-right:4px;color:#cfd0e0}
+.cpa svg{width:14px;height:14px;opacity:.7}
+.cpa:active,.cpa:hover{background:rgba(255,255,255,.08);color:#fff}
+.cpa:focus-visible{outline:2px solid #fff}
+.ttl{color:#fff}
+.ttl2{top:52px;text-align:center;display:flex;flex-direction:column;align-items:center;line-height:1.2}
+.ttl2 .cpa{margin-top:2px}
+.stok .st{margin-left:14px;width:26px;height:26px;flex:none;border:0;background:none;padding:0;cursor:pointer;color:#4a4b63}
+.stok .st svg{width:26px;height:26px;fill:currentColor}.stok .st.on{color:#f5b70a}
+.toast{z-index:30}
+.content{position:absolute;inset:0;transform-origin:50% 100%}
+.slot>*{scale:var(--ps,1)}
+.menu .mi button{transition:background .12s}
+.menu .mi button.sel{background:rgba(255,255,255,.22)}
+.glass{position:absolute;inset:-12px;mask-size:100% 100%;-webkit-mask-size:100% 100%;backdrop-filter:blur(6px) saturate(170%);-webkit-backdrop-filter:blur(6px) saturate(170%);background:rgba(20,20,40,.18)}
+/* Chromium: real edge refraction through an SVG displacement map, little blur, clear centre */
+.lq .glass{backdrop-filter:url(#lgBar) saturate(150%) brightness(1.06);background:rgba(10,10,30,.06)}
+.lq .menu{backdrop-filter:url(#lgMenu) saturate(150%) brightness(.9);background:rgba(10,10,30,.38)}
+.bar svg.rim{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.slot{position:absolute;top:0;bottom:0;overflow:hidden;border-radius:30px}
+.row{position:absolute;top:0;bottom:0;left:0;display:flex;align-items:center;justify-content:space-evenly}
+.ib{width:44px;height:44px;border:0;background:none;color:#fff;display:grid;place-items:center;border-radius:50%;cursor:pointer;padding:0}
+.ib:focus-visible,.cta:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+.ib{color:rgba(255,255,255,.86)}
+.ib svg{width:26px;height:26px;transition:color .3s,filter .3s}
+.ib.on svg{color:#fff;filter:drop-shadow(0 0 6px rgba(255,255,255,.75));transition:none} /* pressed: icon brightens, no colour */
+.center{position:absolute;inset:0;display:grid;place-items:center}
+.cta{all:unset;position:absolute;inset:0;display:grid;place-items:center;color:#fff;font:600 17px Poppins,sans-serif;white-space:nowrap;cursor:pointer;border-radius:30px}
+.dis{color:#fff}
+.lab{grid-area:1/1}
+.field{position:absolute;inset:0;display:flex;align-items:center;gap:10px;padding:0 18px;cursor:text}
+.field input{flex:1;background:none;border:0;outline:0;color:#fff;font:500 16px Inter,sans-serif;caret-color:#7d7dff}
+.field input::placeholder{color:rgba(255,255,255,.45)}
+.kb{position:absolute;left:0;right:0;bottom:0;background:#26262b;padding:8px 4px 22px;display:grid;gap:10px;transform:translateY(100%)}
+.kr{display:flex;justify-content:center;gap:5px}
+.kr button{flex:1;max-width:34px;height:42px;border:0;border-radius:6px;background:#6b6b70;color:#fff;font:400 18px Inter,sans-serif;cursor:pointer;padding:0}
+.kr button.w{max-width:none;flex:1.6;background:#46464b;font-size:14px}.kr button.sp{max-width:none;flex:5}
+.scrim{position:absolute;inset:0;display:none}
+.menu{position:absolute;right:16px;bottom:26px;width:51px;height:51px;overflow:hidden;border-radius:25.5px;backdrop-filter:blur(18px) saturate(180%);-webkit-backdrop-filter:blur(18px) saturate(180%);background:rgba(40,40,60,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 0 0 1px rgba(255,255,255,.12),0 20px 40px -10px rgba(0,0,0,.6);opacity:0;pointer-events:none}
+.mi{position:absolute;right:0;bottom:0;width:250px;padding:8px}
+.dots{position:absolute;right:13.5px;bottom:13.5px;width:24px;height:24px}
+.menu button{display:block;width:100%;text-align:left;background:none;border:0;color:#fff;font:500 15px Inter,sans-serif;padding:12px 14px;border-radius:14px;cursor:pointer;min-height:44px}
+.menu button:hover,.menu button:focus-visible{background:rgba(255,255,255,.1);outline:0}
+/* ---------- Slide to confirm ---------- */
+.slide{position:absolute;left:22px;right:22px;bottom:34px;height:58px;border-radius:29px;touch-action:none;user-select:none;-webkit-user-select:none;z-index:3}
+.slide .trk{position:absolute;inset:0;border-radius:inherit;backdrop-filter:blur(10px) saturate(170%);-webkit-backdrop-filter:blur(10px) saturate(170%);background:rgba(60,60,90,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 0 0 1px rgba(255,255,255,.1)}
+.slide .fillb{position:absolute;inset:0;border-radius:inherit;background:#3d3df5;opacity:0}
+.slide .lab2{position:absolute;inset:0;display:grid;place-items:center;font:600 17px Poppins,sans-serif;color:#fff;padding-left:40px;pointer-events:none}
+.knob{position:absolute;left:4px;top:4px;width:50px;height:50px;border-radius:25px;display:grid;place-items:center;color:#fff;cursor:grab;transform-origin:50% 50%}
+.knob::before{content:"";position:absolute;inset:0;border-radius:inherit;background:#55556c;transition:background .2s,box-shadow .2s,backdrop-filter .2s}
+.knob.live::before{background:rgba(255,255,255,.08);backdrop-filter:blur(2px) saturate(180%) brightness(1.15);-webkit-backdrop-filter:blur(2px) saturate(180%) brightness(1.15);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),inset 0 0 0 1px rgba(255,255,255,.3),0 8px 18px -6px rgba(0,0,0,.6)}
+.knob svg{position:relative;width:24px;height:24px}
+.knob:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.morph{position:absolute;background:#3d3df5;z-index:20;pointer-events:none;display:none}
+/* ---------- Success + timer button ---------- */
+.okc{width:150px;height:150px;border-radius:50%;background:#3d3df5;margin:150px auto 26px;position:relative;display:grid;place-items:center}
+.okc svg.ck{width:74px;height:74px}.okc .ck path{stroke-dasharray:80;stroke-dashoffset:80}
+.okc.done .ck path{transition:stroke-dashoffset .45s .05s cubic-bezier(.3,.7,.3,1);stroke-dashoffset:0}
+.cf{position:absolute;width:10px;height:10px;border-radius:3px;left:70px;top:70px;opacity:0}
+.okc.done .cf{animation:pop 1.25s cubic-bezier(.2,.8,.3,1) forwards} /* bursts out, then drifts on and fades away: nothing stays on screen */
+@keyframes pop{0%{opacity:0;transform:translate(0,0) scale(.3)}25%{opacity:1}50%{opacity:1;transform:translate(var(--x),var(--y)) rotate(var(--r)) scale(1)}100%{opacity:0;transform:translate(calc(var(--x)*1.25),calc(var(--y)*1.25 + 14px)) rotate(calc(var(--r) + 40deg)) scale(.6)}}
+/* Processing first (spinner, no confetti, no timer button), then Success */
+/* Processing (Figma "Send confirmation", 10313:32456): coin logo inside the circle, white arc spinning around its rim */
+.okc .sp{position:absolute;inset:-10px;width:170px;height:170px;opacity:0;transition:opacity .25s}
+.okc .sp circle{fill:none;stroke:#fff;stroke-width:6;stroke-linecap:round;stroke-dasharray:120 383}
+.okc.proc .sp{opacity:1;animation:spin 1.1s linear infinite}
+.okc .lg{position:absolute;width:92px;height:92px;opacity:0;transition:opacity .2s}
+.okc.proc .lg{opacity:1}
+@keyframes spin{to{transform:rotate(360deg)}}
+.okt,.okp{transition:opacity .18s}.sw .okt,.sw .okp{opacity:0}
+.tbtn{transition:opacity .35s}.proc>.tbtn{opacity:0;pointer-events:none}
+.okt{text-align:center;font:700 34px Poppins;margin:0 0 8px}.okp{text-align:center;color:#c9cadb;font:400 15px/1.5 Poppins;margin:0 20px}
+.tbtn{position:absolute;left:22px;right:22px;bottom:34px;height:56px;border-radius:28px;border:0;padding:0;background:none;color:#fff;font:600 17px Poppins;cursor:pointer;overflow:hidden;isolation:isolate}
+.tbtn::before{content:"";position:absolute;inset:0;border-radius:inherit;backdrop-filter:blur(10px) saturate(170%);-webkit-backdrop-filter:blur(10px) saturate(170%);background:rgba(60,60,90,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 0 0 1px rgba(255,255,255,.1);z-index:-2}
+.tfill{position:absolute;left:0;top:0;bottom:0;width:0;background:#3d3df5;z-index:-1;border-radius:28px 0 0 28px}
+.tfill::after{content:"";position:absolute;right:-9px;top:-6px;bottom:-6px;width:18px;border-radius:50%;background:#3d3df5;animation:wob 1.1s ease-in-out infinite alternate}
+@keyframes wob{from{transform:scaleX(.7) translateY(-3px)}to{transform:scaleX(1.1) translateY(3px)}}
+.tbtn:focus-visible{outline:2px solid #fff;outline-offset:3px}
+/* ---------- Drawer ---------- */
+.sheet{position:absolute;z-index:15;overflow:hidden;display:none;touch-action:none;color:#fff;font-family:Poppins,sans-serif}
+.sheet .sbg{position:absolute;inset:0;backdrop-filter:blur(18px) saturate(170%);-webkit-backdrop-filter:blur(18px) saturate(170%);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 0 0 1px rgba(255,255,255,.1)}
+.sheet .grab{position:relative;height:30px;display:grid;place-items:center;cursor:grab}.sheet .grab i{width:40px;height:5px;border-radius:3px;background:rgba(255,255,255,.4)}
+.sheet .sin{position:relative;padding:0 22px 22px;width:100%}
+.sheet h4{margin:4px 0 14px;font:600 20px Poppins;text-align:center}
+.qr{display:block;width:180px;height:180px;margin:0 auto 14px;background:#fff;border-radius:16px;padding:10px}
+.addr{background:rgba(255,255,255,.08);border-radius:14px;padding:12px 14px;font:400 13px/1.5 Inter;word-break:break-all;text-align:center}
+.sbtns{display:flex;gap:10px;margin-top:14px}.sbtns button{flex:1;height:48px;border-radius:24px;border:0;background:#3d3df5;color:#fff;font:600 15px Poppins;cursor:pointer}
+.sbtns button.sec2{background:rgba(255,255,255,.12)}
+.more2{margin-top:18px;color:#c9cadb;font:400 14px/1.6 Inter}
+.sscrim{position:absolute;inset:0;background:#000;opacity:0;z-index:14;display:none}
+.cpa{display:inline-flex;align-items:center;gap:4px;border:0;background:none;color:#8d8fa8;font:400 13px Inter,sans-serif;padding:4px 6px;margin:-4px -6px;border-radius:8px;cursor:pointer;min-height:30px}
+.cpa em{font-style:normal;background:#2a2b3f;border-radius:5px;padding:0 5px;margin-right:4px;color:#cfd0e0}
+.cpa svg{width:14px;height:14px;opacity:.7}
+.cpa:active,.cpa:hover{background:rgba(255,255,255,.08);color:#fff}
+.cpa:focus-visible{outline:2px solid #fff}
+.ttl{color:#fff}
+.ttl2{top:52px;text-align:center;display:flex;flex-direction:column;align-items:center;line-height:1.2}
+.ttl2 .cpa{margin-top:2px}
+.stok .st{margin-left:14px;width:26px;height:26px;flex:none;border:0;background:none;padding:0;cursor:pointer;color:#4a4b63}
+.stok .st svg{width:26px;height:26px;fill:currentColor}.stok .st.on{color:#f5b70a}
+.toast{position:absolute;left:50%;top:40px;transform:translateX(-50%);background:#fff;color:#0b0b1a;font:500 14px Inter,sans-serif;padding:8px 14px;border-radius:12px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
+.toast.on{opacity:1}
+</style>
+<main class="wrap">
+  <div class="phone" id="phone">
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <filter id="lgBar" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage id="mapBar" x="0" y="0" preserveAspectRatio="none" result="m"/><feGaussianBlur in="SourceGraphic" stdDeviation="1.6" result="s"/><feDisplacementMap in="s" in2="m" scale="44" xChannelSelector="R" yChannelSelector="G"/></filter>
+      <filter id="lgMenu" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage id="mapMenu" x="0" y="0" preserveAspectRatio="none" result="m"/><feGaussianBlur in="SourceGraphic" stdDeviation="3" result="s"/><feDisplacementMap in="s" in2="m" scale="50" xChannelSelector="R" yChannelSelector="G"/></filter>
+    </svg>
+    <div class="page" id="pHome">
+      <div class="scroll" id="list">
+        <div class="bal">$5,280.50</div><div class="up">&#9650; +$125.40 (24h)</div>
+        <div class="tabs"><b>Tokens</b><span>NFTs</span></div>
+        <div id="toks"></div>
+      </div>
+      <div class="edge"></div>
+      <div class="hdr"><button class="gl pad" id="whoOld" tabindex="-1" aria-hidden="true"><span class="av"></span>Sandy Chungus <span style="font-size:11px;opacity:.7">&#9650;</span></button>
+        <button class="gl ic" aria-label="Notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></button></div>
+      <div class="dim"></div>
+    </div>
+    <div class="page off" id="pBtc">
+      <div class="scroll">
+        <div class="coin" id="coin" style="margin-left:52px"><i>&#8383;</i><div><h3>BTC</h3><button class="cpa" data-a="0x1234567890abcdef1234567890abcdef123456" aria-label="Copy address"><em>#0</em>0x12345...123456 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg></button></div><div class="r">0<small>&#8776;$0</small></div></div>
+        <div class="chart"><svg viewBox="0 0 380 230" preserveAspectRatio="none"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0fb4d6" stop-opacity=".75"/><stop offset="1" stop-color="#0fb4d6" stop-opacity="0"/></linearGradient></defs><path d="M0 200 C40 170 70 160 90 150 C110 140 115 70 140 60 C170 50 180 20 205 20 C230 20 240 60 262 60 C285 60 290 25 310 22 C330 20 335 25 345 5 C355 -8 370 0 380 10 L380 230 L0 230Z" fill="url(#cg)"/><path d="M0 200 C40 170 70 160 90 150 C110 140 115 70 140 60 C170 50 180 20 205 20 C230 20 240 60 262 60 C285 60 290 25 310 22 C330 20 335 25 345 5 C355 -8 370 0 380 10" fill="none" stroke="#22d3ee" stroke-width="2.5"/></svg></div>
+        <div class="sec">Activity <span>Transfer only</span></div>
+        <div id="acts"></div>
+      </div>
+      <div class="edge"></div>
+      <div class="hdr"><button class="gl ic" aria-label="Favourite"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9z"/></svg></button><div class="ttl ttl2"><b>BTC</b><button class="cpa" data-a="0x1234567890abcdef1234567890abcdef123456" aria-label="Copy address"><em>#0</em>0x12345...123456 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg></button></div><span></span></div>
+      <div class="dim"></div>
+    </div>
+    <div class="page off" id="pMgr">
+      <div class="scroll" style="padding-top:104px">
+        <h2 class="mw">Manage Wallet</h2>
+        <div id="wals"></div>
+      </div>
+      <div class="edge"></div>
+      <div class="hdr"><span></span><span class="ttl">Manage Wallet</span><div class="gl grp"><svg style="margin:0 8px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="10" r="2.5"/><path d="M8.5 16a3.5 3.5 0 0 1 7 0"/></svg><svg style="margin:0 8px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></div></div>
+      <div class="dim"></div>
+    </div>
+<div class="page off" id="pSrch">
+      <div class="scroll">
+        <div id="stoks"></div>
+      </div>
+      <div class="edge"></div>
+      <div class="hdr"><span></span><span class="ttl" role="heading" aria-level="2">Search</span><span></span></div>
+      <div class="dim"></div>
+    </div>
+    <div class="page off" id="pConf">
+      <div class="scroll" style="padding-top:104px;padding-bottom:120px">
+        <h2 class="mw">Confirmation</h2>
+        <div class="coin"><i style="background:#26a17b">T</i><div><h3>-50 <span style="font-size:16px;font-weight:500">USDT</span></h3><small style="color:#8d8fa8;font:400 14px Inter">$50.00</small></div></div>
+        <div class="sec" style="font-size:15px;font-weight:500">To</div>
+        <div class="wc" style="display:block;background:#000;border:1px solid #23243a"><b style="font-size:14px;margin-bottom:6px">Jimmy Ou</b><small style="font:500 13px/1.5 ui-monospace,monospace;color:#cfd0e0;word-break:break-all">0x123467890abcedfe12345678345673490abcd</small></div>
+        <div class="sec" style="font-size:15px;font-weight:500">Est. Network Fee</div>
+        <div class="wc" style="display:block;background:none;border:1px solid #2d2e46;font:400 14px/2 Inter"><div style="display:flex;justify-content:space-between;color:#8d8fa8"><span>Item</span><span>Required / Available</span></div><div style="display:flex;justify-content:space-between"><span>Bandwidth</span><b style="display:inline;font-weight:600">350 / 500</b></div><div style="display:flex;justify-content:space-between"><span>Energy</span><b style="display:inline;font-weight:600">300000 / 500000</b></div><div style="display:flex;justify-content:space-between"><span>TRX</span><b style="display:inline;font-weight:600">0.12 (&#8776;$0.05)</b></div></div>
+        <div style="color:#f5b70a;margin-top:18px;font-size:15px">Estimated total cost</div><div style="font:700 26px Poppins">$50.50 - 51.00</div>
+      </div>
+      <div class="edge"></div>
+      <div class="hdr"><button class="gl ic" id="cbackOld" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button><span></span><span></span></div>
+      <div class="slide" id="slide"><div class="trk"></div><div class="fillb" id="sfill"></div><div class="lab2" id="slab">Slide to confirm</div>
+        <div class="knob" id="knob" role="slider" tabindex="0" aria-label="Slide to confirm" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></div></div>
+      <div class="dim"></div>
+    </div>
+    <div class="page off" id="pOk">
+      <div class="scroll" style="padding-top:60px">
+        <div class="okc" id="okc"><svg class="sp" viewBox="0 0 170 170" aria-hidden="true"><circle cx="85" cy="85" r="80"/></svg><svg class="lg" viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" aria-hidden="true"><path d="M80.6 24.3A40 40 0 1 0 80.6 75.7"/><path d="M73 30.7A30 30 0 1 0 73 69.3"/><circle cx="50" cy="50" r="20"/><text x="50" y="58" text-anchor="middle" fill="#fff" stroke="none" font-family="Inter,sans-serif" font-weight="700" font-size="24">&#8383;</text></svg><svg class="ck" viewBox="0 0 74 74" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 38l14 13 26-30"/></svg></div>
+        <h2 class="okt" id="okt" aria-live="polite">Success</h2><p class="okp" id="okp">Your transaction has been submitted and it might take a few minutes to confirm on the network.</p>
+      </div>
+      <button class="tbtn" id="tbtn"><span class="tfill" id="tfill"></span><span id="tlab">View details</span></button>
+      <div class="dim"></div>
+    </div>
+    <div class="tb" id="tb">
+      <div class="ts" id="tL">
+        <button data-p="home" class="tname" id="who" aria-label="Switch wallet"><span class="av"></span><span id="tnm">Sandy Chungus <span style="font-size:11px;opacity:.7">&#9650;</span></span></button>
+        <button data-p="conf" class="one" id="cback" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7 7"/></svg></button>
+      </div>
+      <div class="ts" id="tS" style="display:none"><button data-p="btc" class="one" aria-label="Favourite"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9z"/></svg></button></div> <!-- BTC star: belongs to the page, moves with it -->
+      <div class="ts" id="tR">
+        <button data-p="srch" class="one" aria-label="Add token"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button data-p="home" class="one" aria-label="Notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></button>
+        <span data-p="mgr" style="padding:0 3px"><button class="one" aria-label="Address book"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="10" r="2.5"/><path d="M8.5 16a3.5 3.5 0 0 1 7 0"/></svg></button><button class="one" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button></span>
+      </div>
+    </div>
+    <div class="morph" id="morph"></div>
+    <div class="bar" id="bar">
+      <div class="glass" id="glass"></div>
+      <svg class="rim" id="rim" aria-hidden="true">
+        <defs>
+          <linearGradient id="rimg" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#fff" stop-opacity=".55"/>
+            <stop offset=".45" stop-color="#fff" stop-opacity=".06"/>
+            <stop offset="1" stop-color="#fff" stop-opacity=".28"/>
+          </linearGradient>
+        </defs>
+        <path id="mid" fill="#fff" opacity="0"/>
+        <path id="blue" fill="#3d3df5" opacity="0"/>
+        <path id="hl0" fill="#fff" opacity="0"/><path id="hl1" fill="#fff" opacity="0"/><path id="hl2" fill="#fff" opacity="0"/>
+        <path id="edge" fill="none" stroke="url(#rimg)" stroke-width="1.2"/>
+      </svg>
+      <div class="content" id="content">
+      <div class="slot" id="ls">
+        <div class="row" id="icons">
+          <button class="ib" data-open aria-label="Send" data-mode="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+          <button class="ib" data-open aria-label="Receive" data-mode="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></button>
+          <button class="ib" data-open aria-label="Chart" data-mode="wallet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-6"/></svg></button>
+          <button class="ib" data-open aria-label="Scan" data-mode="wallet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 12h10"/></svg></button>
+        </div>
+        <label class="field" id="field"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" inputmode="none" autocomplete="off" placeholder="Search tokens" aria-label="Search tokens"></label>
+        <div class="center" id="backw"><button class="ib" id="back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button></div>
+      </div>
+      <div class="slot" id="ms"><button class="cta dis" id="acc" tabindex="-1">Accelerate</button>
+        <div class="row" id="icons3">
+          <button class="ib" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+          <button class="ib" aria-label="Receive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></button>
+          <button class="ib" aria-label="Chart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-6"/></svg></button>
+        </div></div>
+      <div class="slot" id="rs">
+        <div class="center" id="search"><button class="ib" id="sbtn" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button></div>
+        <div class="center" id="morew"><button class="ib" id="more" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/></svg></button></div>
+        <div class="center" id="xw"><button class="ib" id="xbtn" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <button class="cta" id="cta" tabindex="-1"><span class="lab" id="lw">Add Wallet</span><span class="lab" id="lsh">Share</span></button>
+      </div>
+      </div>
+    </div>
+    <div class="sscrim" id="sscrim"></div>
+    <div class="sheet" id="sheet" role="dialog" aria-label="Receive BTC"><div class="sbg" id="sbg"></div>
+      <div class="grab" id="grab"><i></i></div>
+      <div class="sin" id="sin"><h4>Receive BTC</h4>
+        <svg class="qr" viewBox="0 0 25 25" shape-rendering="crispEdges"><rect x="8" y="0" width="1" height="1"/><rect x="10" y="0" width="1" height="1"/><rect x="13" y="0" width="1" height="1"/><rect x="15" y="0" width="1" height="1"/><rect x="9" y="1" width="1" height="1"/><rect x="11" y="1" width="1" height="1"/><rect x="14" y="1" width="1" height="1"/><rect x="16" y="1" width="1" height="1"/><rect x="10" y="2" width="1" height="1"/><rect x="11" y="2" width="1" height="1"/><rect x="15" y="2" width="1" height="1"/><rect x="16" y="2" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/><rect x="9" y="4" width="1" height="1"/><rect x="13" y="4" width="1" height="1"/><rect x="14" y="4" width="1" height="1"/><rect x="8" y="5" width="1" height="1"/><rect x="10" y="5" width="1" height="1"/><rect x="13" y="5" width="1" height="1"/><rect x="15" y="5" width="1" height="1"/><rect x="9" y="6" width="1" height="1"/><rect x="11" y="6" width="1" height="1"/><rect x="14" y="6" width="1" height="1"/><rect x="16" y="6" width="1" height="1"/><rect x="10" y="7" width="1" height="1"/><rect x="11" y="7" width="1" height="1"/><rect x="15" y="7" width="1" height="1"/><rect x="16" y="7" width="1" height="1"/><rect x="3" y="9" width="1" height="1"/><rect x="4" y="9" width="1" height="1"/><rect x="8" y="9" width="1" height="1"/><rect x="9" y="9" width="1" height="1"/><rect x="13" y="9" width="1" height="1"/><rect x="14" y="9" width="1" height="1"/><rect x="18" y="9" width="1" height="1"/><rect x="19" y="9" width="1" height="1"/><rect x="23" y="9" width="1" height="1"/><rect x="24" y="9" width="1" height="1"/><rect x="0" y="10" width="1" height="1"/><rect x="3" y="10" width="1" height="1"/><rect x="5" y="10" width="1" height="1"/><rect x="8" y="10" width="1" height="1"/><rect x="10" y="10" width="1" height="1"/><rect x="13" y="10" width="1" height="1"/><rect x="15" y="10" width="1" height="1"/><rect x="18" y="10" width="1" height="1"/><rect x="20" y="10" width="1" height="1"/><rect x="23" y="10" width="1" height="1"/><rect x="1" y="11" width="1" height="1"/><rect x="4" y="11" width="1" height="1"/><rect x="6" y="11" width="1" height="1"/><rect x="9" y="11" width="1" height="1"/><rect x="11" y="11" width="1" height="1"/><rect x="14" y="11" width="1" height="1"/><rect x="16" y="11" width="1" height="1"/><rect x="19" y="11" width="1" height="1"/><rect x="21" y="11" width="1" height="1"/><rect x="24" y="11" width="1" height="1"/><rect x="0" y="12" width="1" height="1"/><rect x="1" y="12" width="1" height="1"/><rect x="5" y="12" width="1" height="1"/><rect x="6" y="12" width="1" height="1"/><rect x="10" y="12" width="1" height="1"/><rect x="11" y="12" width="1" height="1"/><rect x="15" y="12" width="1" height="1"/><rect x="16" y="12" width="1" height="1"/><rect x="20" y="12" width="1" height="1"/><rect x="21" y="12" width="1" height="1"/><rect x="3" y="14" width="1" height="1"/><rect x="4" y="14" width="1" height="1"/><rect x="8" y="14" width="1" height="1"/><rect x="9" y="14" width="1" height="1"/><rect x="13" y="14" width="1" height="1"/><rect x="14" y="14" width="1" height="1"/><rect x="18" y="14" width="1" height="1"/><rect x="19" y="14" width="1" height="1"/><rect x="23" y="14" width="1" height="1"/><rect x="24" y="14" width="1" height="1"/><rect x="0" y="15" width="1" height="1"/><rect x="3" y="15" width="1" height="1"/><rect x="5" y="15" width="1" height="1"/><rect x="8" y="15" width="1" height="1"/><rect x="10" y="15" width="1" height="1"/><rect x="13" y="15" width="1" height="1"/><rect x="15" y="15" width="1" height="1"/><rect x="18" y="15" width="1" height="1"/><rect x="20" y="15" width="1" height="1"/><rect x="23" y="15" width="1" height="1"/><rect x="1" y="16" width="1" height="1"/><rect x="4" y="16" width="1" height="1"/><rect x="6" y="16" width="1" height="1"/><rect x="9" y="16" width="1" height="1"/><rect x="11" y="16" width="1" height="1"/><rect x="14" y="16" width="1" height="1"/><rect x="16" y="16" width="1" height="1"/><rect x="19" y="16" width="1" height="1"/><rect x="21" y="16" width="1" height="1"/><rect x="24" y="16" width="1" height="1"/><rect x="10" y="17" width="1" height="1"/><rect x="11" y="17" width="1" height="1"/><rect x="15" y="17" width="1" height="1"/><rect x="16" y="17" width="1" height="1"/><rect x="20" y="17" width="1" height="1"/><rect x="21" y="17" width="1" height="1"/><rect x="8" y="19" width="1" height="1"/><rect x="9" y="19" width="1" height="1"/><rect x="13" y="19" width="1" height="1"/><rect x="14" y="19" width="1" height="1"/><rect x="18" y="19" width="1" height="1"/><rect x="19" y="19" width="1" height="1"/><rect x="23" y="19" width="1" height="1"/><rect x="24" y="19" width="1" height="1"/><rect x="8" y="20" width="1" height="1"/><rect x="10" y="20" width="1" height="1"/><rect x="13" y="20" width="1" height="1"/><rect x="15" y="20" width="1" height="1"/><rect x="18" y="20" width="1" height="1"/><rect x="20" y="20" width="1" height="1"/><rect x="23" y="20" width="1" height="1"/><rect x="9" y="21" width="1" height="1"/><rect x="11" y="21" width="1" height="1"/><rect x="14" y="21" width="1" height="1"/><rect x="16" y="21" width="1" height="1"/><rect x="19" y="21" width="1" height="1"/><rect x="21" y="21" width="1" height="1"/><rect x="24" y="21" width="1" height="1"/><rect x="10" y="22" width="1" height="1"/><rect x="11" y="22" width="1" height="1"/><rect x="15" y="22" width="1" height="1"/><rect x="16" y="22" width="1" height="1"/><rect x="20" y="22" width="1" height="1"/><rect x="21" y="22" width="1" height="1"/><rect x="8" y="24" width="1" height="1"/><rect x="9" y="24" width="1" height="1"/><rect x="13" y="24" width="1" height="1"/><rect x="14" y="24" width="1" height="1"/><rect x="18" y="24" width="1" height="1"/><rect x="19" y="24" width="1" height="1"/><rect x="23" y="24" width="1" height="1"/><rect x="24" y="24" width="1" height="1"/><rect x="0.5" y="0.5" width="7" height="7" fill="none" stroke="#000" stroke-width="1"/><rect x="2.5" y="2.5" width="3" height="3"/><rect x="17.5" y="0.5" width="7" height="7" fill="none" stroke="#000" stroke-width="1"/><rect x="19.5" y="2.5" width="3" height="3"/><rect x="0.5" y="17.5" width="7" height="7" fill="none" stroke="#000" stroke-width="1"/><rect x="2.5" y="19.5" width="3" height="3"/></svg>
+        <div class="addr">bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh</div>
+        <div class="sbtns"><button class="sec2" id="scopy">Copy</button><button id="sshare">Share</button></div>
+        <div class="more2">Only send Bitcoin (BTC) to this address. Sending any other asset may result in permanent loss. Drag the handle up to see the full sheet: it turns opaque and anchors to the screen edges.</div>
+      </div></div>
+    <div class="scrim" id="scrim"></div>
+    <div class="menu" id="menu" role="menu"><svg class="dots" id="dots" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/></svg><div class="mi" id="mi"><button role="menuitem">View On Explorer</button><button role="menuitem">Add Tag</button><button role="menuitem">Export Address Private Key</button></div></div>
+    <div class="kb" id="kb" aria-hidden="true"></div>
+    <div class="toast" id="toast">Add Wallet tapped</div>
+  </div>
+
+<style>
+.side h1{font:600 clamp(28px,4vw,40px)/1.08 Poppins,sans-serif;margin:8px 0 12px;text-wrap:balance}
+.side p{color:var(--mute);margin:0 0 20px;max-width:60ch}
+.ctl{display:grid;gap:18px;padding:20px;border:1px solid var(--line);border-radius:18px;margin-bottom:20px}
+.ctl label{display:flex;justify-content:space-between;gap:12px;font-weight:500;font-size:15px}
+.ctl output{font-variant-numeric:tabular-nums;color:var(--mute);white-space:nowrap}
+input[type=range]{width:100%;height:32px;accent-color:var(--blue)}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+.btn{min-height:44px;padding:0 18px;border-radius:22px;border:1px solid var(--line);background:none;color:var(--ink);font:500 15px Inter,sans-serif;cursor:pointer}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.tips{margin:0;padding-left:18px;color:var(--mute);font-size:14px;line-height:1.9}.tips b{color:var(--ink);font-weight:500}
+/* ---------- Header titles ----------
+   Most pages: the large title is page content and just scrolls away (Manage Wallet).
+   Titles that stay (BTC, Search): on the header line, flat at rest; on scroll they
+   shrink and a 51px glass pill forms around them. Left-aligned: 12px after the left
+   button (pill edge at 77), or at the left edge (pill edge at 14); text sits 18px in. */
+.ttl{left:18px;transform:none}#pConf .ttl{left:77px}
+#pMgr .ttl{display:none}
+.ttl2{align-items:flex-start;text-align:left}
+#pBtc .ttl,#pSrch .ttl{top:81.5px;transform:translateY(-50%);opacity:1}
+#pBtc .ttl::before,#pSrch .ttl::before{content:"";position:absolute;left:-18px;right:-18px;top:50%;height:51px;margin-top:-25.5px;border-radius:25.5px;backdrop-filter:blur(10px) saturate(170%);-webkit-backdrop-filter:blur(10px) saturate(170%);background:rgba(44,44,74,.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(255,255,255,.12),0 6px 16px -6px rgba(0,0,0,.6);z-index:-1;opacity:var(--d,0);transform:scale(calc(.9 + .1*var(--d,0)))}
+/* Search: --d is simply the page's glass amount. At rest the text lines up with the 18px content margin. */
+#pSrch{--d:var(--g,0)}
+#pSrch .scroll{padding-top:118px}
+#pSrch .ttl{left:32px;translate:calc(-14px*(1 - var(--d,0))) 0;font-weight:700;font-size:calc(30px - 12px*var(--d,0))}
+/* BTC: the header title IS the coin row's title. It rides up with the row, then docks smoothly
+   (--ty = distance still to travel, --tx = sideways slide, --d = dock progress 0 to 1). */
+#pBtc .scroll{padding-top:56px} /* the coin row sits on the header line itself: no empty band above it */
+#pBtc #coin>div:nth-child(2){visibility:hidden}
+#pBtc #coin>i{opacity:calc(1 - 2.2*var(--d,0));scale:calc(1 - .35*var(--d,0))} /* coin steps aside as the title slides over its spot */
+#pBtc .ttl{left:95px;translate:var(--tx,0px) var(--ty,0px)}
+#pBtc .ttl2 b{line-height:1.1;font-size:calc(26px - 11px*var(--d,0))}
+#pBtc .ttl2 .cpa{margin-top:-3px;min-height:26px}
+/* ---------- Figma flows: Send, Receive, Swap, Settings ----------
+   Every page: big title in the content (scrolls away), back + main action in the bottom bar.
+   Header right-hand actions sit in the top glass like the other pages. */
+.xp .scroll{padding-top:104px}
+.xp .mw.red{color:#ff5b5b}
+.sub{color:#9a9cb4;font:400 14px/1.5 Inter,sans-serif;margin:-12px 0 22px}
+.fl{display:flex;justify-content:space-between;align-items:center;color:#c9cadb;font:500 13px Inter,sans-serif;margin:18px 0 8px}
+.fl span{color:#8d8fa8;font-weight:400}
+.in{display:flex;align-items:center;gap:10px;background:#16172b;border:1px solid #2a2b45;border-radius:12px;min-height:48px;padding:0 14px}
+.in input,.in select{flex:1;background:none;border:0;outline:0;color:#fff;font:500 14px Inter,sans-serif;min-height:46px;width:100%}
+.in input::placeholder{color:#6d6f88}
+.in.err{border-color:#ff5b5b}.in:focus-within{border-color:#5a5bf7}
+.in svg,.in .ic2{width:20px;height:20px;flex:none;color:#8d8fa8}
+.in button{border:0;background:none;color:#8d8fa8;padding:6px;margin:-6px;cursor:pointer;display:grid;place-items:center}
+.dd{cursor:pointer;justify-content:space-between;color:#fff;font:500 14px Inter,sans-serif}
+.hint{font:400 12px/1.5 Inter,sans-serif;color:#8d8fa8;margin-top:6px}.hint.bad{color:#ff5b5b}
+.card{background:#1d1e33;border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.card small{display:block;color:#8d8fa8;font:400 12px Inter,sans-serif;margin-bottom:4px}
+.card .ln{display:flex;align-items:center;gap:10px;font:600 15px Poppins}
+.mono{background:#000;border:1px solid #23243a;border-radius:12px;padding:12px 14px;font:600 13px/1.5 ui-monospace,Menlo,monospace;word-break:break-all;color:#fff}
+.kv{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:9px 0;font:400 14px Inter,sans-serif;color:#c9cadb}
+.kv b{color:#fff;font-weight:600;text-align:right}.kv b small{display:block;color:#8d8fa8;font-weight:400;font-size:12px}
+.stat{display:flex;gap:10px;margin:14px 0}.stat>div{flex:1;background:#1d1e33;border-radius:12px;padding:10px 12px;font:600 14px Poppins}
+.stat small{display:block;color:#8d8fa8;font:400 11px Inter;margin-bottom:2px}
+.cy{color:#f5b70a}.cg{color:#25d3a8}.cr{color:#ff5b5b}
+.tabz{display:flex;gap:22px;margin:4px 0 14px;font:500 14px Poppins;color:#8d8fa8}
+.tabz span{cursor:pointer;padding-bottom:6px;border-bottom:2px solid transparent}.tabz span.on{color:#fff;border-color:#fff}
+.pane{display:none}.pane.on{display:block}
+.ti{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;font:700 15px Inter;color:#fff;position:relative}
+.ti.s{width:30px;height:30px;font-size:12px}
+.li{display:flex;align-items:center;gap:12px;padding:11px 0;cursor:pointer;border-radius:12px}
+.li:active{background:rgba(255,255,255,.05)}
+.li .nm{font:600 15px Poppins;line-height:1.3}.li small{display:block;color:#8d8fa8;font:400 12px Inter,sans-serif}
+.li .amt{margin-left:auto;text-align:right;font:600 15px Poppins;white-space:nowrap}
+.li.box{background:#1d1e33;padding:12px 14px;margin-bottom:10px}
+.gh{color:#c9cadb;font:600 13px Poppins;margin:22px 0 4px}.gh.cr{color:#ff5b5b}
+.srow{display:flex;align-items:center;gap:14px;min-height:48px;cursor:pointer;font:500 15px Poppins;color:#fff}
+.srow svg{width:20px;height:20px;flex:none;color:#c9cadb}
+.srow .v{margin-left:auto;color:#8d8fa8;font:400 12px Inter;display:flex;align-items:center;gap:6px}
+.chev{width:16px!important;height:16px!important}
+.tg{margin-left:auto;width:44px;height:26px;border-radius:13px;border:0;background:#3a3b55;position:relative;cursor:pointer;flex:none;transition:background .2s;padding:0}
+.tg::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .25s cubic-bezier(.3,1.4,.5,1)}
+.tg[aria-pressed=true]{background:#3d3df5}.tg[aria-pressed=true]::after{transform:translateX(18px)}
+.rad{display:flex;align-items:center;gap:10px;font:400 14px Inter;margin:10px 0;cursor:pointer}
+.rad i{width:18px;height:18px;border-radius:50%;border:2px solid #8d8fa8;flex:none;display:grid;place-items:center}
+.rad.on i::after{content:"";width:9px;height:9px;border-radius:50%;background:#fff}.rad.on i{border-color:#fff}
+.chk{display:flex;gap:12px;align-items:flex-start;background:#1d1e33;border-radius:12px;padding:12px 14px;margin-bottom:10px;font:400 13px/1.45 Inter;cursor:pointer;color:#c9cadb}
+.chk i{width:18px;height:18px;border:2px solid #8d8fa8;border-radius:5px;flex:none;margin-top:1px;display:grid;place-items:center;font-style:normal;font-size:12px}
+.chk.on i{background:#3d3df5;border-color:#3d3df5}.chk.on i::after{content:"\2713";color:#fff}
+.opt{background:#1d1e33;border-radius:14px;padding:14px 16px;margin-bottom:10px;cursor:pointer}
+.opt b{display:block;font:600 15px Poppins}.opt small{color:#8d8fa8;font:400 12px Inter}
+.big{text-align:center;font:600 34px Poppins;margin:26px 0 2px}.big+.hint{text-align:center;margin-bottom:22px}
+.rng{width:100%;accent-color:#f5b70a;height:28px}
+.lnk{color:#e4f25a;font:500 13px Poppins;background:none;border:0;padding:8px 0;cursor:pointer;text-decoration:underline}
+.qr2{display:block;width:190px;height:190px;margin:10px auto 18px;background:#fff;border-radius:16px;padding:10px}
+.warn{display:flex;gap:10px;background:rgba(255,91,91,.14);border-radius:12px;padding:12px 14px;color:#ffb3b3;font:400 12px/1.5 Inter;margin-bottom:16px}
+.chip{display:inline-flex;align-items:center;gap:8px;font:600 14px Poppins;margin:0 auto 6px;cursor:pointer;border:0;background:none;color:#fff;padding:4px}
+.prov{display:flex;align-items:center;gap:12px;background:#1d1e33;border-radius:14px;padding:12px 14px;margin-bottom:10px;font:600 14px Poppins;cursor:pointer;border:1px solid transparent}
+.prov.on{border-color:#3d3df5}.prov small{display:block;color:#8d8fa8;font:400 12px Inter}
+.badge{background:#25d3a8;color:#06281f;font:600 10px Inter;border-radius:6px;padding:1px 6px;margin-left:6px}
+.swp{display:grid;place-items:center;margin:-14px auto;position:relative;z-index:1;width:32px;height:32px;border-radius:50%;background:#2a2b45;border:3px solid #0d0d1e;cursor:pointer;color:#fff}
+.skel{height:14px;border-radius:7px;background:linear-gradient(90deg,#24253c,#33344f,#24253c);background-size:200% 100%;animation:sk 1.1s linear infinite;margin:10px 0}
+@keyframes sk{to{background-position:-200% 0}}
+.dots9{position:relative;width:260px;height:260px;margin:30px auto;touch-action:none}
+.dots9 i{position:absolute;width:12px;height:12px;margin:-6px;border-radius:50%;background:#8d8fa8}
+.dots9 i.on{background:#e4f25a;box-shadow:0 0 0 8px rgba(228,242,90,.15)}
+.dots9 svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.cbox{background:#000;border-radius:12px;padding:10px 12px;font:12px/1.6 ui-monospace,Menlo,monospace;color:#cfd0e0;white-space:pre;overflow:hidden;max-height:170px}
+.cbox.open{max-height:none}
+.ra{display:flex;align-items:center}
+.ra .txt{padding:0 18px;font:500 14px Poppins;color:#e4f25a;height:51px}.ra .txt.cr{color:#ff5b5b}
+.fail{width:150px;height:150px;border-radius:50%;background:#e5484d;margin:150px auto 26px;display:grid;place-items:center}
+#pOk .fbtns{position:absolute;left:22px;right:22px;bottom:34px;display:none;gap:12px}
+#pOk.failed .fbtns{display:flex}#pOk.failed .tbtn,#pOk.failed #okc{display:none}#pOk:not(.failed) .fail{display:none}
+.fbtns button{flex:1;height:51px;border-radius:26px;border:0;color:#fff;font:600 16px Poppins;cursor:pointer;background:#3a3b55}.fbtns button+button{background:#3d3df5}
+/* sheet bodies */
+.sheet .seg{display:flex;gap:8px;margin:10px 0}.seg button{flex:1;height:36px;border-radius:10px;border:1px solid #3a3b55;background:none;color:#c9cadb;font:500 13px Poppins;cursor:pointer}.seg button.on{border-color:#fff;color:#fff}
+.sheet .pick{display:flex;justify-content:space-between;align-items:center;padding:14px 4px;font:500 15px Poppins;cursor:pointer;border-radius:10px}
+.sheet .pick.on::after{content:"\2713";width:20px;height:20px;border-radius:50%;background:#fff;color:#0d0d1e;display:grid;place-items:center;font-size:12px}
+.sheet p.c{color:#c9cadb;font:400 13px/1.5 Inter;text-align:center;margin:-6px 0 14px}
+/* Confirmation: back sits in the bar, the slider fills the rest of the bar line (same 51px) */
+#pConf .slide{left:79px;right:16px;bottom:26px;height:51px;border-radius:25.5px}
+#pConf .knob{width:43px;height:43px;border-radius:21.5px}
+#pConf .slide .lab2{padding-left:30px;font-size:16px}
+</style>
+  <section class="side">
+    <h1>CoinWallet demo</h1>
+    <div class="ctl">
+      <div><label for="dur">Duration <output id="durv">550 ms</output></label><input id="dur" type="range" min="200" max="3000" step="50" value="550"></div>
+      <div><label for="bl">Merge distance (blend, keep under the 12px gap) <output id="blv">9 px</output></label><input id="bl" type="range" min="0" max="11" step="1" value="9"></div>
+      <div class="btns">
+        <button class="btn" id="pb">Toolbar</button>
+        <button class="btn" id="pf">Search</button>
+        <button class="btn" id="pd">Asset detail</button>
+        <button class="btn" id="pc">Send flow</button>
+        <button class="btn" id="pr">Drawer</button>
+        <button class="btn pri" id="pw">Add Wallet</button>
+        <button class="btn pri" id="ps">Accelerate + Share</button>
+        <button class="btn" id="pswap">Swap</button>
+        <button class="btn" id="pset">Settings</button>
+        <button class="btn" id="pfail">Next send fails: off</button>
+        <button class="btn" id="slow">Slow motion</button>
+      </div>
+    </div>
+    <ul class="tips">
+      <li><b>↑</b> Send · <b>↓</b> Receive · <b>chart</b> Swap</li>
+      <li><b>Token</b> → coin page · <b>wallet name</b> → Manage Wallet</li>
+      <li><b>Gear</b> on Manage Wallet → Settings</li>
+      <li><b>Back</b> is always bottom-left</li>
+      <li>Scroll: bar and header shrink</li>
+      <li>Chrome / Edge show the real glass bend</li>
+    </ul>
+  </section>
+</main>
+<style>
+.code{max-width:1040px;margin:0 auto;padding:0 max(4vw,16px) clamp(28px,4vw,56px)}
+.code h2{font:600 clamp(24px,3vw,32px)/1.1 Poppins,sans-serif;margin:0 0 8px}
+.code>p{color:var(--mute);margin:0 0 20px;max-width:70ch}
+.code ol{color:var(--mute);margin:0 0 20px;padding-left:20px;max-width:70ch}
+.cb{border:1px solid var(--line);border-radius:14px;margin-bottom:16px;overflow:hidden}
+.cbh{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 8px 8px 16px;border-bottom:1px solid var(--line);font-weight:500;font-size:15px}
+.cb pre{margin:0;padding:16px;max-height:520px;overflow:auto;background:light-dark(#f6f7fa,#0e0f1c)}
+.cb code{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:normal;white-space:pre}
+</style>
+<section class="code" id="flutter">
+  <h2>Flutter code</h2>
+  <p>Same layouts, gaps and timing as the demo above, built on liquid_glass_renderer. Written against the library's source at the pinned commit; it has not been compiled yet, so expect a small fix or two.</p>
+  <ol>
+    <li>Run <code>flutter create .</code>, then replace pubspec.yaml and lib/main.dart with the files below.</li>
+    <li>Add the platform flags, or the glass falls back to a plain blur.</li>
+    <li>Test with <code>flutter run --release</code> on a low-end Android phone.</li>
+    <li>To use only the bar, copy everything above the DemoPage comment and place <code>MorphBar</code> like DemoPage does.</li>
+  </ol>
+  <div class="cb"><div class="cbh"><span>lib/main.dart</span><button class="btn cp" data-for="c1">Copy</button></div><pre><code id="c1">// Liquid glass morphing bottom bar: toolbar, Add Wallet, Accelerate + Share, search.
+// Needs liquid_glass_renderer (Impeller + Flutter GPU on, see README).
+//
+// Layouts:
+//   toolbar   : [ up  down  chart  scan ]  ( search )
+//   addWallet : ( &lt; )  [        Add Wallet        ]
+//   share     : ( &lt; )  [ Accelerate ]  [  Share   ]
+//   search    : [ (search) Search tokens...  ]  ( X )   + keyboard open
+//   detail    : ( &lt; )  [ up  down  chart ]  ( ... )
+//   menu      : detail bar fades out, glass popover grows from ( ... )
+//
+// Call go(BarMode.x) to morph from whatever is on screen (works mid-animation).
+
+import &#x27;dart:math&#x27; as math;
+import &#x27;dart:ui&#x27; show ImageFilter, lerpDouble;
+
+import &#x27;package:flutter/material.dart&#x27;;
+import &#x27;package:flutter/rendering.dart&#x27; show ScrollDirection;
+import &#x27;package:liquid_glass_renderer/liquid_glass_renderer.dart&#x27;;
+
+void main() =&gt; runApp(const MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: DemoPage(),
+    ));
+
+/// back: back button only (forms, lists, and the Confirmation page, where
+/// SlideToConfirm sits beside it). addWallet: back + one wide action
+/// (ctaLabel). share: back + secondary + primary (secondaryLabel, shareLabel).
+enum BarMode { toolbar, addWallet, share, search, detail, menu, back }
+
+const _h = 51.0; // bar height (Figma)
+const _gap = 12.0; // gap between buttons at rest (Figma)
+const _blend = 9.0; // merge distance, must stay below _gap
+const _blue = Color(0xFF3D3DF5); // Add Wallet
+const _purple = Color(0xFF5A10F5); // Share
+const _duration = Duration(milliseconds: 550);
+
+/// One layout: left width, middle width, left|middle gap, middle|right gap,
+/// and the opacity of every piece of content. The right width is what&#x27;s left.
+class _Layout {
+  const _Layout(this.wl, this.wm, this.g1, this.g2, this.o);
+  final double wl, wm, g1, g2;
+  final Map&lt;String, double&gt; o;
+}
+
+const _keys = [
+  &#x27;icons&#x27;, &#x27;back&#x27;, &#x27;search&#x27;, &#x27;acc&#x27;, &#x27;wallet&#x27;, &#x27;share&#x27;, //
+  &#x27;fill&#x27;, &#x27;mid&#x27;, &#x27;purple&#x27;, &#x27;field&#x27;, &#x27;x&#x27;, &#x27;icons3&#x27;, &#x27;more&#x27;, &#x27;barv&#x27;, &#x27;menu&#x27;,
+];
+const _continuous = {&#x27;fill&#x27;, &#x27;mid&#x27;, &#x27;purple&#x27;, &#x27;barv&#x27;, &#x27;menu&#x27;}; // blend smoothly, no crossfade
+
+_Layout _layoutFor(BarMode m, double w) {
+  Map&lt;String, double&gt; on(Map&lt;String, double&gt; v) =&gt;
+      {for (final k in _keys) k: v[k] ?? (k == &#x27;barv&#x27; ? 1 : 0)};
+  final wide = w - _h - _gap;
+  final half = (w - _h - 2 * _gap) / 2;
+  switch (m) {
+    case BarMode.toolbar:
+      return _Layout(wide, 0, _gap, 0, on({&#x27;icons&#x27;: 1, &#x27;search&#x27;: 1}));
+    case BarMode.addWallet:
+      return _Layout(_h, 0, _gap, 0, on({&#x27;back&#x27;: 1, &#x27;wallet&#x27;: 1, &#x27;fill&#x27;: 1}));
+    case BarMode.back: // the right shape shrinks into a drop and vanishes
+      return _Layout(_h, 0, w - _h, 0, on({&#x27;back&#x27;: 1}));
+    case BarMode.share:
+      return _Layout(_h, half, _gap, _gap, on({
+        &#x27;back&#x27;: 1, &#x27;acc&#x27;: 1, &#x27;share&#x27;: 1, &#x27;fill&#x27;: 1, &#x27;mid&#x27;: 1, &#x27;purple&#x27;: 1,
+      }));
+    case BarMode.search:
+      return _Layout(wide, 0, _gap, 0, on({&#x27;field&#x27;: 1, &#x27;x&#x27;: 1}));
+    case BarMode.detail:
+    case BarMode.menu:
+      final menu = m == BarMode.menu;
+      return _Layout(_h, w - 2 * _h - 2 * _gap, _gap, _gap, on({
+        &#x27;back&#x27;: 1, &#x27;icons3&#x27;: 1, &#x27;more&#x27;: 1,
+        &#x27;barv&#x27;: menu ? 0 : 1, &#x27;menu&#x27;: menu ? 1 : 0,
+      }));
+  }
+}
+
+/// Layout at progress t between a and b. Gaps dip mid-way so shapes melt.
+_Layout _frame(_Layout a, _Layout b, double t) {
+  final e = Curves.easeInOutCubic.transform(t);
+  final sn = math.sin(math.pi * e);
+  final leftChanges =
+      (a.wl - b.wl).abs() &gt; 1 || (a.o[&#x27;field&#x27;]! - b.o[&#x27;field&#x27;]!).abs() &gt; .5;
+  final dip1 = leftChanges ? (_gap - 2) * sn : 0.0;
+  final midChanges = (a.wm - b.wm).abs() &gt; 1 || (a.g2 - b.g2).abs() &gt; 1;
+  final dip2 = midChanges ? (_gap - 2) * sn : 0.0;
+  final out = (1 - e / .4).clamp(0.0, 1.0); // old content gone by 40%
+  final inn = ((e - .5) / .5).clamp(0.0, 1.0); // new content from 50%
+  final o = &lt;String, double&gt;{};
+  for (final k in _keys) {
+    final x = a.o[k]!, y = b.o[k]!;
+    o[k] = _continuous.contains(k)
+        ? lerpDouble(x, y, e)!
+        : (x - y).abs() &lt; .01
+            ? y
+            : x * out + y * inn;
+  }
+  return _Layout(
+    lerpDouble(a.wl, b.wl, e)!,
+    lerpDouble(a.wm, b.wm, e)!,
+    math.max(0.0, lerpDouble(a.g1, b.g1, e)! - dip1),
+    math.max(0.0, lerpDouble(a.g2, b.g2, e)! - dip2),
+    o,
+  );
+}
+
+class MorphBar extends StatefulWidget {
+  const MorphBar({
+    super.key,
+    this.onAddWallet,
+    this.onShare,
+    this.onSearch,
+    this.menuItems = const [&#x27;View On Explorer&#x27;, &#x27;Add Tag&#x27;, &#x27;Export Address Private Key&#x27;],
+    this.onMenuItem,
+    this.mini,
+    this.onBack,
+    this.onSecondary,
+    this.ctaLabel = &#x27;Add Wallet&#x27;,
+    this.secondaryLabel = &#x27;Accelerate&#x27;,
+    this.shareLabel = &#x27;Share&#x27;,
+    this.ctaEnabled = true,
+  });
+  /// Bottom-bar back (there is no back button at the top of any page).
+  final VoidCallback? onBack;
+  /// The grey middle button in share mode (Accelerate, Copy, Cancel...).
+  final VoidCallback? onSecondary;
+  /// Labels change per page: Add Wallet, Send, Submit, Confirm, Swap...
+  final String ctaLabel, secondaryLabel, shareLabel;
+  /// False: the primary button is dimmed and ignores taps (form not ready).
+  final bool ctaEnabled;
+  /// Shrink state, shared with the header: pass the same notifier to
+  /// TopGlass.mini so the top shrinks and grows together with the bar.
+  final ValueNotifier&lt;bool&gt;? mini;
+  final List&lt;String&gt; menuItems;
+  final ValueChanged&lt;String&gt;? onMenuItem;
+  final VoidCallback? onAddWallet;
+  final VoidCallback? onShare;
+  final ValueChanged&lt;String&gt;? onSearch;
+
+  @override
+  State&lt;MorphBar&gt; createState() =&gt; MorphBarState();
+}
+
+class MorphBarState extends State&lt;MorphBar&gt;
+    with SingleTickerProviderStateMixin {
+  late final _ctrl = AnimationController(vsync: this, duration: _duration);
+  final _focus = FocusNode();
+  final _text = TextEditingController();
+  BarMode _to = BarMode.toolbar;
+  _Layout? _from; // where the running animation started
+  _Layout? _now; // last drawn frame, so a new tap can start mid-animation
+
+  BarMode get mode =&gt; _to;
+
+  // Safari-style minimize: shrink on scroll down, grow back on scroll up or tap.
+  bool _mini = false;
+  void minimize(bool v) {
+    if (v &amp;&amp; _to != BarMode.toolbar &amp;&amp; _to != BarMode.detail &amp;&amp; _to != BarMode.back) return;
+    if (v != _mini) setState(() =&gt; _mini = v);
+    widget.mini?.value = _mini;
+  }
+
+  void go(BarMode m) {
+    if (m == _to &amp;&amp; !_ctrl.isAnimating) return;
+    setState(() {
+      _from = _now;
+      _to = m;
+      _mini = false;
+    });
+    widget.mini?.value = false;
+    _ctrl.forward(from: 0);
+    if (m == BarMode.search) {
+      _focus.requestFocus(); // opens the keyboard while the bar morphs
+    } else {
+      _focus.unfocus();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    _focus.dispose();
+    _text.dispose();
+    super.dispose();
+  }
+
+  // Place MorphBar with Positioned.fill over your screen. It only takes taps
+  // on the bar itself (and on the scrim while the menu is open).
+  @override
+  Widget build(BuildContext context) {
+    final kb = MediaQuery.viewInsetsOf(context).bottom; // keyboard height
+    return LayoutBuilder(builder: (context, box) {
+      final w = box.maxWidth - 32; // 16px side margins
+      return AnimatedBuilder(
+        animation: _ctrl,
+        builder: (context, _) {
+          final target = _layoutFor(_to, w);
+          final l = _frame(_from ?? target, target, _ctrl.value);
+          _now = l;
+          final barv = l.o[&#x27;barv&#x27;]!, menu = l.o[&#x27;menu&#x27;]!;
+          final barBottom = kb &gt; 0 ? kb + 10 : 26.0;
+          return Stack(children: [
+            if (menu &gt; .05)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () =&gt; go(BarMode.detail),
+                ),
+              ),
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: barBottom,
+              height: _h,
+              child: IgnorePointer(
+                ignoring: barv &lt; .95,
+                child: Listener(
+                  onPointerDown: (_) =&gt; minimize(false),
+                  child: AnimatedScale(
+                    scale: _mini ? .84 : 1,
+                    alignment: Alignment.bottomCenter,
+                    duration: const Duration(milliseconds: 500),
+                    curve: Curves.easeOutBack,
+                    child: Transform.scale(
+                      scale: .94 + .06 * barv,
+                      // Fades refraction, light and blur, not just opacity.
+                      child: LiquidGlassVisibility(
+                        visibility: barv,
+                        child: _bar(w, l),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (menu &gt; .01) _menu(menu, barBottom, box.maxWidth - 32),
+          ]);
+        },
+      );
+    });
+  }
+
+  static const _menuW = 250.0, _itemH = 46.0;
+
+  // Safari-style: the ... button itself grows into the menu. Its dots turn
+  // violet on tap, it swells as a round blob with a little overshoot, and the items come
+  // into focus as it lands. Closing runs the same path backwards.
+  Widget _menu(double m, double barBottom, double maxW) {
+    final mw = math.min(_menuW, maxW);
+    final mh = widget.menuItems.length * _itemH + 16;
+    final g = (1 + 2.2 * math.pow(m - 1, 3) + 1.2 * math.pow(m - 1, 2)).toDouble(); // overshoot
+    final w = lerpDouble(_h, mw, g)!, h = lerpDouble(_h, mh, g)!;
+    final radius = math.max(26.0,
+        math.min(w, h) / 2 * (1 - g.clamp(0.0, 1.0)) + 26 * g.clamp(0.0, 1.0));
+    final sharp = ((m - .3) / .55).clamp(0.0, 1.0);
+    return Positioned(
+      right: 16,
+      bottom: barBottom,
+      width: w,
+      height: h,
+      child: IgnorePointer(
+        ignoring: m &lt; .95,
+        child: LiquidGlass.withOwnLayer(
+          shape: LiquidRoundedSuperellipse(borderRadius: radius),
+          settings: const LiquidGlassSettings(),
+          appearance: const LiquidGlassAppearance.ios27RegularDark(),
+          child: Stack(fit: StackFit.expand, children: [
+            ColoredBox(color: Colors.black.withValues(alpha: .25)),
+            // The ... dots stay pinned where the button was, fading out fast.
+            Positioned(
+              right: 0,
+              bottom: 0,
+              width: _h,
+              height: _h,
+              child: Opacity(
+                opacity: (1 - m * 3).clamp(0.0, 1.0),
+                child: const Icon(Icons.more_horiz, color: Colors.white),
+              ),
+            ),
+            // Items are laid out at full size and revealed as the glass grows.
+            OverflowBox(
+              alignment: Alignment.bottomRight,
+              minWidth: mw,
+              maxWidth: mw,
+              minHeight: mh,
+              maxHeight: mh,
+              child: Opacity(
+                opacity: ((m - .25) / .45).clamp(0.0, 1.0),
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(
+                      sigmaX: (1 - sharp) * 7, sigmaY: (1 - sharp) * 7),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final item in widget.menuItems)
+                          SizedBox(
+                            height: _itemH,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              // Item highlight shows briefly, then the menu
+                              // shrinks back into the ... button.
+                              onTap: () async {
+                                await Future&lt;void&gt;.delayed(
+                                    const Duration(milliseconds: 160));
+                                widget.onMenuItem?.call(item);
+                                go(BarMode.detail);
+                              },
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                                  child: Text(item,
+                                      maxLines: 1,
+                                      style: const TextStyle(
+                                          color: Colors.white, fontSize: 15)),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  ),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _bar(double w, _Layout l) {
+    final o = l.o;
+    final wide = w - _h - _gap;
+    final wr = w - l.wl - l.g1 - l.wm - l.g2;
+    final fill = Color.lerp(_blue, _purple, o[&#x27;purple&#x27;]!)!
+        .withValues(alpha: o[&#x27;fill&#x27;]! * (widget.ctaEnabled ? 1 : .35));
+
+    return LiquidGlassLayer(
+      defaultAppearance: const LiquidGlassAppearance.ios27RegularDark(),
+      child: LiquidGlassBlendGroup(
+        blend: _blend,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            // LEFT: toolbar icons / back / search field
+            _shape(
+              x: 0,
+              w: l.wl,
+              single: o[&#x27;back&#x27;]! &gt; .5,
+              child: Stack(fit: StackFit.expand, children: [
+                _fade(
+                  o[&#x27;icons&#x27;]!,
+                  OverflowBox(
+                    minWidth: wide,
+                    maxWidth: wide,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        // Demo mapping, point these at your own flows.
+                        _icon(Icons.arrow_upward, () =&gt; go(BarMode.share)),
+                        _icon(Icons.arrow_downward, () =&gt; go(BarMode.share)),
+                        _icon(Icons.show_chart, () =&gt; go(BarMode.addWallet)),
+                        _icon(Icons.qr_code_scanner, () =&gt; go(BarMode.addWallet)),
+                      ],
+                    ),
+                  ),
+                ),
+                _fade(o[&#x27;back&#x27;]!,
+                    _icon(Icons.arrow_back_ios_new,
+                        widget.onBack ?? () =&gt; go(BarMode.toolbar))),
+                _fade(
+                  o[&#x27;field&#x27;]!,
+                  OverflowBox(
+                    minWidth: wide,
+                    maxWidth: wide,
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      child: Row(children: [
+                        const Icon(Icons.search, color: Colors.white, size: 20),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: _text,
+                            focusNode: _focus,
+                            onChanged: widget.onSearch,
+                            cursorColor: const Color(0xFF7D7DFF),
+                            style: const TextStyle(color: Colors.white, fontSize: 16),
+                            decoration: const InputDecoration.collapsed(
+                              hintText: &#x27;Search tokens&#x27;,
+                              hintStyle: TextStyle(color: Colors.white54),
+                            ),
+                          ),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+
+            // MIDDLE: Accelerate / 3 actions (grows out of the gap as a drop)
+            if (l.wm &gt; .5)
+              _shape(
+                x: l.wl + l.g1,
+                w: l.wm,
+                single: o[&#x27;acc&#x27;]! &gt; .5,
+                color: Colors.white.withValues(alpha: .2 * o[&#x27;mid&#x27;]!),
+                child: Stack(fit: StackFit.expand, children: [
+                  _fade(
+                    o[&#x27;acc&#x27;]!,
+                    _label(widget.secondaryLabel,
+                        widget.onSecondary ?? () =&gt; go(BarMode.addWallet)),
+                  ),
+                  _fade(
+                    o[&#x27;icons3&#x27;]!,
+                    OverflowBox(
+                      minWidth: w - 2 * _h - 2 * _gap,
+                      maxWidth: w - 2 * _h - 2 * _gap,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          _icon(Icons.arrow_upward, () {}),
+                          _icon(Icons.arrow_downward, () {}),
+                          _icon(Icons.show_chart, () {}),
+                        ],
+                      ),
+                    ),
+                  ),
+                ]),
+              ),
+
+            // RIGHT: search / X / more / Add Wallet / Share
+            if (wr &gt; .5) _shape(
+              x: w - wr,
+              w: wr,
+              single: true,
+              color: fill,
+              child: Stack(fit: StackFit.expand, children: [
+                _fade(o[&#x27;search&#x27;]!, _icon(Icons.search, () =&gt; go(BarMode.search))),
+                _fade(o[&#x27;x&#x27;]!, _icon(Icons.close, () {
+                  _text.clear();
+                  widget.onSearch?.call(&#x27;&#x27;);
+                  go(BarMode.toolbar);
+                })),
+                _fade(o[&#x27;more&#x27;]!, _icon(Icons.more_horiz, () =&gt; go(BarMode.menu))),
+                _fade(o[&#x27;wallet&#x27;]! * (widget.ctaEnabled ? 1 : .45),
+                    _label(widget.ctaLabel, widget.ctaEnabled ? widget.onAddWallet : null)),
+                _fade(o[&#x27;share&#x27;]!, _label(widget.shareLabel, widget.onShare)),
+              ]),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Small shapes become circles of diameter w, like a drop.
+  Widget _shape({
+    required double x,
+    required double w,
+    Color? color,
+    bool single = false,
+    required Widget child,
+  }) {
+    final h = math.min(_h, w);
+    return Positioned(
+      left: x,
+      top: (_h - h) / 2,
+      width: w,
+      height: h,
+      // Press: a single button swells ~9px, brightens and springs back with a
+      // bounce (like the iOS Clock + button). Multi-icon pills swell slightly.
+      child: LiquidStretch(
+        interactionScale: single ? 1 + 9 / h : 1.03,
+        child: LiquidGlass.grouped(
+          shape: LiquidRoundedSuperellipse(borderRadius: h / 2),
+          child: ColoredBox(
+            color: color ?? Colors.transparent,
+            child: _PressGlow(child: child),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _fade(double v, Widget child) =&gt; IgnorePointer(
+        ignoring: v &lt; .95,
+        child: Opacity(opacity: v, child: child),
+      );
+
+  Widget _icon(IconData icon, VoidCallback onTap) =&gt;
+      Center(child: _PressIcon(icon: icon, onTap: onTap));
+
+  Widget _label(String text, VoidCallback? onTap) =&gt; GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Center(
+          child: Text(
+            text,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.clip,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      );
+}
+
+/// Icon button whose icon brightens and glows while pressed, then eases back.
+/// No colour change, background flash or ripple.
+class _PressIcon extends StatefulWidget {
+  const _PressIcon({required this.icon, required this.onTap});
+  final IconData icon;
+  final VoidCallback onTap;
+  @override
+  State&lt;_PressIcon&gt; createState() =&gt; _PressIconState();
+}
+
+class _PressIconState extends State&lt;_PressIcon&gt; {
+  bool _down = false;
+  void _set(bool v) =&gt; setState(() =&gt; _down = v);
+
+  @override
+  Widget build(BuildContext context) =&gt; GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) =&gt; _set(true),
+        onTapUp: (_) =&gt; _set(false),
+        onTapCancel: () =&gt; _set(false),
+        onTap: widget.onTap,
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: TweenAnimationBuilder&lt;double&gt;(
+            tween: Tween(end: _down ? 1 : 0),
+            // Instant on press, eases back on release.
+            duration: Duration(milliseconds: _down ? 0 : 300),
+            builder: (_, t, __) =&gt; Icon(
+              widget.icon,
+              size: 24,
+              color: Color.lerp(Colors.white.withValues(alpha: .86), Colors.white, t),
+              shadows: [
+                Shadow(color: Colors.white.withValues(alpha: .75 * t), blurRadius: 12 * t),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+/// Brightens the glass while a finger is down on it. Uses a Listener, so it
+/// never blocks the button&#x27;s own tap.
+class _PressGlow extends StatefulWidget {
+  const _PressGlow({required this.child});
+  final Widget child;
+  @override
+  State&lt;_PressGlow&gt; createState() =&gt; _PressGlowState();
+}
+
+class _PressGlowState extends State&lt;_PressGlow&gt; {
+  bool _down = false;
+  void _set(bool v) =&gt; setState(() =&gt; _down = v);
+
+  @override
+  Widget build(BuildContext context) =&gt; Listener(
+        onPointerDown: (_) =&gt; _set(true),
+        onPointerUp: (_) =&gt; _set(false),
+        onPointerCancel: (_) =&gt; _set(false),
+        child: TweenAnimationBuilder&lt;double&gt;(
+          tween: Tween(end: _down ? 1 : 0),
+          duration: Duration(milliseconds: _down ? 80 : 300),
+          builder: (_, t, child) =&gt; ColoredBox(
+            color: Colors.white.withValues(alpha: .14 * t),
+            child: child,
+          ),
+          child: widget.child,
+        ),
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Demo screen: bar floats over a scrolling list and rides up on the keyboard.
+
+class DemoPage extends StatefulWidget {
+  const DemoPage({super.key});
+  @override
+  State&lt;DemoPage&gt; createState() =&gt; _DemoPageState();
+}
+
+class _DemoPageState extends State&lt;DemoPage&gt; {
+  final _bar = GlobalKey&lt;MorphBarState&gt;();
+  String _query = &#x27;&#x27;;
+  static const _tokens = [
+    &#x27;POL&#x27;, &#x27;USDT&#x27;, &#x27;BTC&#x27;, &#x27;ETH&#x27;, &#x27;AVAX&#x27;, &#x27;SOL&#x27;, &#x27;TRX&#x27;, &#x27;BNB&#x27;, &#x27;ARB&#x27;, &#x27;OP&#x27;, &#x27;TON&#x27;, &#x27;LINK&#x27;,
+  ];
+  static const _colors = [
+    Color(0xFF7B3FE4), Color(0xFF26A17B), Color(0xFFF7931A), Color(0xFF627EEA),
+    Color(0xFFE84142), Color(0xFF14B37D),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _tokens
+        .where((t) =&gt; t.toLowerCase().contains(_query.toLowerCase()))
+        .toList();
+    return Scaffold(
+      backgroundColor: const Color(0xFF0B0B1A),
+      resizeToAvoidBottomInset: false, // we move the bar ourselves
+      body: Stack(children: [
+        NotificationListener&lt;UserScrollNotification&gt;(
+          onNotification: (n) {
+            if (n.direction == ScrollDirection.reverse) _bar.currentState?.minimize(true);
+            if (n.direction == ScrollDirection.forward) _bar.currentState?.minimize(false);
+            return false;
+          },
+          child: ListView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 80, 16, 140),
+          itemCount: items.length,
+          itemBuilder: (_, i) =&gt; GestureDetector(
+            // Opening a token shows the 1+3+1 detail bar.
+            onTap: () =&gt; _bar.currentState?.go(BarMode.detail),
+            child: Container(
+            height: 66,
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              gradient: LinearGradient(colors: [
+                _colors[i % _colors.length],
+                _colors[(i + 3) % _colors.length].withValues(alpha: .4),
+              ]),
+            ),
+            child: Text(items[i],
+                style: const TextStyle(color: Colors.white, fontSize: 16)),
+          ),
+          ),
+        ),
+        ),
+        // Bar follows the keyboard frame by frame as the OS animates it.
+        Positioned.fill(
+          child: MorphBar(
+            key: _bar,
+            onMenuItem: _toast,
+            onAddWallet: () =&gt; _toast(&#x27;Add Wallet tapped&#x27;),
+            onShare: () =&gt; _toast(&#x27;Share tapped&#x27;),
+            onSearch: (q) =&gt; setState(() =&gt; _query = q),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  void _toast(String m) =&gt;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+}
+</code></pre></div>
+  <div class="cb"><div class="cbh"><span>lib/glass_widgets.dart (slide to confirm, timer button, drawer, wallet reveal, top glass)</span><button class="btn cp" data-for="c4">Copy</button></div><pre><code id="c4">// Liquid glass building blocks to go with MorphBar (main.dart):
+//   SlideToConfirm   knob turns to glass while held, springs back, or morphs into
+//                    the Success circle (Hero, tag kConfirmHero)
+//   TimerButton      glass capsule that fills with liquid, tap to pause, then
+//                    grows into the next screen (GrowRoute)
+//   showGlassDrawer  general bottom sheet: slides up from the bottom edge; inset
+//                    glass when partly open, opaque and edge-anchored at full height
+//   WalletRevealShell  home slides down to reveal Manage Wallet behind it
+//   TopGlass         persistent header glass that morphs between pages
+//
+// Not compiled yet: expect small fixes. Same liquid_glass_renderer pin as main.dart.
+
+import &#x27;dart:math&#x27; as math;
+import &#x27;dart:ui&#x27; show lerpDouble;
+
+import &#x27;package:flutter/foundation.dart&#x27;;
+import &#x27;package:flutter/material.dart&#x27;;
+import &#x27;package:flutter/physics.dart&#x27;;
+import &#x27;package:flutter/services.dart&#x27;;
+import &#x27;package:liquid_glass_renderer/liquid_glass_renderer.dart&#x27;;
+
+const kBlue = Color(0xFF3D3DF5);
+const kConfirmHero = &#x27;confirm-morph&#x27;;
+const _glassLook = LiquidGlassAppearance.ios27RegularDark();
+
+Widget _capsuleGlass({required double radius, required Widget child}) =&gt;
+    LiquidGlass.withOwnLayer(
+      shape: LiquidRoundedSuperellipse(borderRadius: radius),
+      settings: const LiquidGlassSettings(),
+      appearance: _glassLook,
+      child: child,
+    );
+
+// Both the track and the success circle are stadiums, so the Hero flight only
+// has to animate the rect: a capsule becomes a circle on its own.
+Widget _blueStadium() =&gt; const DecoratedBox(
+      decoration: ShapeDecoration(color: kBlue, shape: StadiumBorder()),
+    );
+
+Widget confirmHeroFlight(BuildContext _, Animation&lt;double&gt; __, HeroFlightDirection ___,
+        BuildContext ____, BuildContext _____) =&gt;
+    _blueStadium();
+
+// ---------------------------------------------------------------------------
+// Slide to confirm
+
+class SlideToConfirm extends StatefulWidget {
+  const SlideToConfirm({
+    super.key,
+    required this.onConfirmed,
+    this.label = &#x27;Slide to confirm&#x27;,
+    this.height = 58,
+  });
+  final VoidCallback onConfirmed;
+  final String label;
+  final double height;
+  @override
+  State&lt;SlideToConfirm&gt; createState() =&gt; _SlideToConfirmState();
+}
+
+class _SlideToConfirmState extends State&lt;SlideToConfirm&gt;
+    with SingleTickerProviderStateMixin {
+  late final _x = AnimationController.unbounded(vsync: this);
+  bool _held = false, _done = false;
+  double _max = 1, _lastDx = 0;
+
+  void _start() {
+    if (_done) return;
+    _x.stop();
+    setState(() =&gt; _held = true);
+  }
+
+  void _move(DragUpdateDetails d) {
+    if (_done) return;
+    _lastDx = d.delta.dx;
+    _x.value = (_x.value + d.delta.dx).clamp(0.0, _max);
+  }
+
+  void _end() {
+    if (_done) return;
+    setState(() =&gt; _held = false);
+    if (_x.value &gt;= _max * .9) {
+      setState(() =&gt; _done = true);
+      HapticFeedback.mediumImpact();
+      _x.animateTo(_max, duration: const Duration(milliseconds: 150));
+      Future.delayed(const Duration(milliseconds: 240), widget.onConfirmed);
+    } else {
+      // Spring, not a curve: it overshoots past the start a little (bounce).
+      _x.animateWith(SpringSimulation(
+        const SpringDescription(mass: 1, stiffness: 420, damping: 18),
+        _x.value, 0, -600,
+      ));
+    }
+  }
+
+  @override
+  void dispose() {
+    _x.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = widget.height, k = h - 8;
+    return SizedBox(
+      height: h,
+      child: LayoutBuilder(builder: (context, box) {
+        _max = box.maxWidth - k - 8;
+        return AnimatedBuilder(
+          animation: _x,
+          builder: (context, _) {
+            final p = (_x.value / _max).clamp(0.0, 1.0);
+            final stretch = _held ? math.min(.12, _lastDx.abs() * .01) : 0.0;
+            return Stack(children: [
+              Positioned.fill(child: _capsuleGlass(radius: h / 2, child: const SizedBox.expand())),
+              // Blue fill that flies to the Success circle.
+              Positioned.fill(
+                child: AnimatedOpacity(
+                  opacity: _done ? 1 : 0,
+                  duration: const Duration(milliseconds: 220),
+                  child: Hero(tag: kConfirmHero, flightShuttleBuilder: confirmHeroFlight, child: _blueStadium()),
+                ),
+              ),
+              Positioned.fill(
+                child: Padding(
+                  padding: EdgeInsets.only(left: k),
+                  child: Center(
+                    child: Opacity(
+                      opacity: _done ? 0 : (1 - p * 1.7).clamp(0.0, 1.0),
+                      child: Text(widget.label,
+                          style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 4 + _x.value,
+                top: 4,
+                width: k,
+                height: k,
+                child: Semantics(
+                  slider: true,
+                  value: &#x27;${(p * 100).round()}%&#x27;,
+                  label: widget.label,
+                  child: GestureDetector(
+                    onHorizontalDragDown: (_) =&gt; _start(),
+                    onHorizontalDragUpdate: _move,
+                    onHorizontalDragEnd: (_) =&gt; _end(),
+                    onHorizontalDragCancel: _end,
+                    child: AnimatedScale(
+                      scale: _held ? 1.08 : 1,
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutBack,
+                      child: Transform(
+                        alignment: Alignment.center,
+                        transform: Matrix4.diagonal3Values(1 + stretch, 1 - stretch / 2, 1),
+                        child: Stack(fit: StackFit.expand, children: [
+                          // Flat at rest, clear glass while held.
+                          LiquidGlassVisibility(
+                            visibility: _held ? 1 : 0,
+                            child: _capsuleGlass(radius: k / 2, child: const SizedBox.expand()),
+                          ),
+                          AnimatedOpacity(
+                            opacity: _held || _done ? 0 : 1,
+                            duration: const Duration(milliseconds: 180),
+                            child: const DecoratedBox(
+                              decoration: BoxDecoration(color: Color(0xFF55556C), shape: BoxShape.circle),
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right, color: Colors.white),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ]);
+          },
+        );
+      }),
+    );
+  }
+}
+
+// Success page circle: the other end of the Hero. It does not go straight to
+// Success: while `processing` is true (the transaction is being sent) it shows
+// a spinner, and the page shows &quot;Processing&quot; with no confetti and no timer
+// button. When it turns false the check pops in; show &quot;Success&quot;, the confetti
+// and the TimerButton then. Confetti bursts out and fades away within ~1.2s;
+// none stays on screen.
+class SuccessCircle extends StatelessWidget {
+  const SuccessCircle({super.key, this.size = 150, this.processing = false, this.coin});
+  /// Shown inside the circle while processing (Figma: the coin&#x27;s logo in the
+  /// CoinWallet rings). Page text then: &quot;Processing&quot; / &quot;Your transaction is on its way&quot;.
+  final Widget? coin;
+  final double size;
+  final bool processing;
+  @override
+  Widget build(BuildContext context) =&gt; SizedBox.square(
+        dimension: size,
+        child: Stack(alignment: Alignment.center, children: [
+          Positioned.fill(
+            child: Hero(tag: kConfirmHero, flightShuttleBuilder: confirmHeroFlight, child: _blueStadium()),
+          ),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 250),
+            child: processing
+                ? Stack(
+                    key: const ValueKey(&#x27;processing&#x27;),
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
+                    children: [
+                      // White arc spinning around the rim, just outside the circle.
+                      SizedBox.square(
+                        dimension: size + 20,
+                        child: const CircularProgressIndicator(color: Colors.white, strokeWidth: 6, strokeCap: StrokeCap.round),
+                      ),
+                      SizedBox.square(dimension: size * .6, child: coin ?? const Icon(Icons.currency_bitcoin, color: Colors.white)),
+                    ],
+                  )
+                : TweenAnimationBuilder&lt;double&gt;(
+                    key: const ValueKey(&#x27;check&#x27;),
+                    tween: Tween(begin: 0, end: 1),
+                    duration: const Duration(milliseconds: 700),
+                    curve: const Interval(.45, 1, curve: Curves.elasticOut),
+                    builder: (_, t, __) =&gt; Transform.scale(
+                      scale: t,
+                      child: Icon(Icons.check_rounded, color: Colors.white, size: size * .5),
+                    ),
+                  ),
+          ),
+        ]),
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Self-filling timer button
+
+class TimerButton extends StatefulWidget {
+  const TimerButton({
+    super.key,
+    required this.label,
+    required this.onComplete,
+    this.duration = const Duration(seconds: 4),
+    this.height = 56,
+  });
+  final String label;
+  final Duration duration;
+  final double height;
+  /// Called with the button&#x27;s global rect, so the next page can grow out of it.
+  final void Function(Rect from) onComplete;
+  @override
+  State&lt;TimerButton&gt; createState() =&gt; _TimerButtonState();
+}
+
+class _TimerButtonState extends State&lt;TimerButton&gt; with TickerProviderStateMixin {
+  late final _fill = AnimationController(vsync: this, duration: widget.duration);
+  late final _wave = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))
+    ..repeat(reverse: true);
+  late final _bump = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+  bool _paused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fill.forward();
+    _fill.addStatusListener((s) async {
+      if (s != AnimationStatus.completed) return;
+      HapticFeedback.lightImpact();
+      await _bump.forward(from: 0); // brighten + bounce
+      if (!mounted) return;
+      final box = context.findRenderObject()! as RenderBox;
+      widget.onComplete(box.localToGlobal(Offset.zero) &amp; box.size);
+    });
+  }
+
+  void _toggle() {
+    setState(() =&gt; _paused = !_paused);
+    if (_paused) {
+      _fill.animateBack(0, duration: const Duration(milliseconds: 600)); // drains back
+    } else {
+      _fill.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _fill.dispose();
+    _wave.dispose();
+    _bump.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = widget.height;
+    return GestureDetector(
+      onTap: _toggle,
+      child: AnimatedBuilder(
+        animation: Listenable.merge([_fill, _wave, _bump]),
+        builder: (context, _) {
+          final b = math.sin(math.pi * _bump.value);
+          final secs = ((1 - _fill.value) * widget.duration.inMilliseconds / 1000).ceil();
+          return Transform.scale(
+            scale: 1 + .06 * b,
+            child: SizedBox(
+              height: h,
+              child: _capsuleGlass(
+                radius: h / 2,
+                child: Stack(fit: StackFit.expand, children: [
+                  CustomPaint(painter: _WaveFill(_fill.value, _wave.value)),
+                  ColoredBox(color: Colors.white.withValues(alpha: .25 * b)),
+                  Center(
+                    child: Text(
+                      _paused ? &#x27;Paused · tap to continue&#x27; : &#x27;${widget.label} · ${secs}s&#x27;,
+                      style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _WaveFill extends CustomPainter {
+  _WaveFill(this.p, this.phase);
+  final double p, phase;
+  @override
+  void paint(Canvas canvas, Size s) {
+    if (p &lt;= 0) return;
+    final x = s.width * p, amp = 5 * math.min(1, p * 8);
+    final path = Path()..moveTo(0, 0)..lineTo(x, 0);
+    for (double y = 0; y &lt;= s.height; y += 2) {
+      path.lineTo(x + amp * math.sin(y / s.height * math.pi * 2 + phase * math.pi * 2), y);
+    }
+    path..lineTo(0, s.height)..close();
+    canvas.drawPath(path, Paint()..color = kBlue);
+  }
+
+  @override
+  bool shouldRepaint(_WaveFill o) =&gt; o.p != p || o.phase != phase;
+}
+
+/// Route that grows out of [from] (a button&#x27;s global rect) to full screen.
+class GrowRoute&lt;T&gt; extends PageRouteBuilder&lt;T&gt; {
+  GrowRoute({required Rect from, required WidgetBuilder builder})
+      : super(
+          transitionDuration: const Duration(milliseconds: 650),
+          reverseTransitionDuration: const Duration(milliseconds: 450),
+          pageBuilder: (c, _, __) =&gt; builder(c),
+          transitionsBuilder: (c, a, _, child) {
+            final t = Curves.easeInOutCubic.transform(a.value);
+            final full = Offset.zero &amp; MediaQuery.sizeOf(c);
+            final r = Rect.lerp(from, full, t)!;
+            return ClipRRect(
+              clipper: _RectClip(r, lerpDouble(from.height / 2, 0, t)!),
+              child: child,
+            );
+          },
+        );
+}
+
+class _RectClip extends CustomClipper&lt;RRect&gt; {
+  _RectClip(this.r, this.radius);
+  final Rect r;
+  final double radius;
+  @override
+  RRect getClip(Size size) =&gt; RRect.fromRectAndRadius(r, Radius.circular(radius));
+  @override
+  bool shouldReclip(_RectClip o) =&gt; o.r != r || o.radius != radius;
+}
+
+// ---------------------------------------------------------------------------
+// Drawer: one general open method for every trigger. Slides up from the bottom
+// edge with a soft spring; inset glass when partly open, opaque at full height.
+
+Future&lt;T?&gt; showGlassDrawer&lt;T&gt;(BuildContext context, {required WidgetBuilder builder}) {
+  return Navigator.of(context).push&lt;T&gt;(PageRouteBuilder&lt;T&gt;(
+    opaque: false,
+    barrierColor: Colors.black45,
+    barrierDismissible: true,
+    transitionDuration: const Duration(milliseconds: 560),
+    reverseTransitionDuration: const Duration(milliseconds: 380),
+    pageBuilder: (c, a, _) =&gt; _GlassSheet(open: a, builder: builder),
+  ));
+}
+
+class _GlassSheet extends StatefulWidget {
+  const _GlassSheet({required this.open, required this.builder});
+  final Animation&lt;double&gt; open;
+  final WidgetBuilder builder;
+  @override
+  State&lt;_GlassSheet&gt; createState() =&gt; _GlassSheetState();
+}
+
+class _GlassSheetState extends State&lt;_GlassSheet&gt; with SingleTickerProviderStateMixin {
+  static const _partial = .62, _full = .94;
+  late final _h = AnimationController.unbounded(vsync: this, value: _partial);
+
+  void _drag(DragUpdateDetails d, double screenH) {
+    var v = _h.value - d.delta.dy / screenH;
+    if (v &gt; _full) v = _full + (v - _full) * .25; // rubber band
+    _h.value = math.max(.2, v);
+  }
+
+  void _release(DragEndDetails d) {
+    final vy = d.velocity.pixelsPerSecond.dy;
+    if (_h.value &lt; .45 || vy &gt; 1400) {
+      Navigator.of(context).pop();
+      return;
+    }
+    final target = vy &lt; -600 ? _full : vy &gt; 600 ? _partial : (_h.value &gt; .78 ? _full : _partial);
+    _h.animateWith(SpringSimulation(
+      const SpringDescription(mass: 1, stiffness: 300, damping: 24), _h.value, target, 0));
+  }
+
+  @override
+  void dispose() {
+    _h.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return AnimatedBuilder(
+      animation: Listenable.merge([_h, widget.open]),
+      builder: (context, _) {
+        final full = ((_h.value - _partial) / (_full - _partial)).clamp(0.0, 1.0);
+        final inset = 8 * (1 - full);
+        final h = _h.value * size.height;
+        final rest = Rect.fromLTWH(inset, size.height - inset - h, size.width - 2 * inset, h);
+        // Slide up from below the screen; easeOutBack gives a small settle bounce.
+        final o = Curves.easeOutBack.transform(widget.open.value.clamp(0.0, 1.0));
+        final r = rest.translate(0, (1 - o) * (rest.height + inset + 12));
+        return Stack(children: [
+          Positioned.fromRect(
+            rect: r,
+            child: GestureDetector(
+              onVerticalDragUpdate: (d) =&gt; _drag(d, size.height),
+              onVerticalDragEnd: _release,
+              child: _capsuleGlass(
+                radius: 34,
+                child: Stack(children: [
+                  // Partly open: see-through glass. Full height: opaque.
+                  Positioned.fill(
+                    child: ColoredBox(
+                      color: Color.lerp(const Color(0x8C22223A), const Color(0xFF101020), full)!),
+                  ),
+                  OverflowBox(
+                        alignment: Alignment.topCenter,
+                        maxHeight: size.height,
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          const SizedBox(height: 12),
+                          Container(width: 40, height: 5,
+                              decoration: BoxDecoration(color: Colors.white38, borderRadius: BorderRadius.circular(3))),
+                          const SizedBox(height: 12),
+                          Builder(builder: widget.builder),
+                        ]),
+                      ),
+                ]),
+              ),
+            ),
+          ),
+        ]);
+      },
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Wallet switch: home is a curtain over Manage Wallet. Opening slides the whole
+// home page down; Manage Wallet behind grows from 94% to full size and undims.
+
+class WalletRevealShell extends StatefulWidget {
+  const WalletRevealShell({super.key, required this.home, required this.wallets, this.onChanged});
+  final Widget home, wallets;
+  final ValueChanged&lt;bool&gt;? onChanged; // e.g. bar.go(open ? addWallet : toolbar)
+  @override
+  State&lt;WalletRevealShell&gt; createState() =&gt; WalletRevealShellState();
+}
+
+class WalletRevealShellState extends State&lt;WalletRevealShell&gt; with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 550));
+  bool get isOpen =&gt; _c.value &gt; .5;
+
+  void open() {
+    _c.forward();
+    widget.onChanged?.call(true);
+  }
+
+  void close() {
+    _c.reverse();
+    widget.onChanged?.call(false);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop &amp;&amp; isOpen) close();
+      },
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, _) {
+          final e = Curves.easeInOutCubic.transform(_c.value);
+          final h = MediaQuery.sizeOf(context).height;
+          return Stack(children: [
+            Transform.scale(
+              scale: .94 + .06 * e,
+              alignment: Alignment.topCenter,
+              child: Stack(children: [
+                widget.wallets,
+                IgnorePointer(child: ColoredBox(color: Colors.black.withValues(alpha: .5 * (1 - e)), child: const SizedBox.expand())),
+              ]),
+            ),
+            if (e &lt; 1)
+              Transform.translate(
+                offset: Offset(0, e * h),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(boxShadow: [
+                    BoxShadow(color: Colors.black.withValues(alpha: .55 * math.min(1, e * 3)), blurRadius: 50),
+                  ]),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(34 * math.min(1, e * 4)),
+                    child: widget.home,
+                  ),
+                ),
+              ),
+          ]);
+        },
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Persistent top glass, same 51px height as MorphBar so top and bottom match. Put it above your Navigator (MaterialApp.builder), like
+// MorphBar, so it never slides away with a page. Give each page a TopLayout;
+// on a page change the two slots stretch, shrink (to a vanishing drop when a
+// slot is empty) and crossfade their content. `glass` is 0 at the top of the
+// page (flat) and 1 once content scrolls under it: feed it from the page&#x27;s
+// ScrollController, e.g. (offset / 40).clamp(0, 1).
+//
+// Standard for every page:
+//   glass = (offset / 40).clamp(0, 1)   buttons turn to glass as content runs under
+// Titles: on most pages the large title is page content and just scrolls away;
+// pass no `title` (Manage Wallet). A title that must stay (BTC, Search) sits on
+// the header line, flat at rest; on scroll it shrinks and a 51px glass pill
+// forms around it (`titleGlass` 0 to 1). It is left-aligned: 12px after the
+// left button, or at the left edge when there is none.
+// One action = 51px circle; two or more = one shared pill. Add a scroll-edge
+// fade behind the header (gradient + blur) that follows `glass`.
+
+class TopLayout {
+  const TopLayout({this.left, this.leftWidth = 51, this.leftGlassWidth, this.right, this.rightWidth = 51, this.leftTop = 0, this.key});
+  final Widget? left, right;
+  final double leftWidth, rightWidth;
+  /// Width of the glass inside the left slot, from its left edge. Null = the
+  /// whole slot. Home: 51, so only the avatar turns into a glass circle while
+  /// the name beside it stays flat and fades out (no empty glass on the right).
+  final double? leftGlassWidth;
+  /// Vertical offset of the left slot. BTC page: the star starts beside the
+  /// coin row and docks in the header as you scroll:
+  /// leftTop = max(0, coinRowY - scrollOffset); glass = docked ? 1 : 0.
+  ///
+  /// The star belongs to the BTC page, not to the persistent header: it must
+  /// slide in and out WITH the page, never morph out of the avatar or the back
+  /// button. So put a second TopGlass (left: star) inside the BTC page&#x27;s own
+  /// Stack, and give the persistent TopGlass `left: null` while BTC is shown
+  /// (the old left control then shrinks into a drop).
+  final double leftTop;
+  final Object? key; // identifies the page, for the crossfade
+}
+
+class TopGlass extends StatelessWidget {
+  const TopGlass({super.key, required this.layout, required this.glass, this.title, this.titleOpacity = 1, this.titleGlass = 0, this.titleOffset = Offset.zero, this.mini, this.onExpand});
+  /// The bar&#x27;s shrink state (MorphBar.mini). When the bar shrinks on scroll the
+  /// header shrinks with it: same scale (.84), same spring, anchored at the top.
+  final ValueListenable&lt;bool&gt;? mini;
+  /// Called on any touch of the header, so a shrunk header (and bar) grows back.
+  /// The touched button still runs its action in the same motion.
+  final VoidCallback? onExpand;
+  final TopLayout layout;
+  final double glass;
+  /// A title that stays while the page scrolls (BTC, Search). Sticks to the
+  /// left: 12px after the left button, or at the left edge. Animate its font
+  /// size yourself (Search: 30 -&gt; 18, BTC: 26 -&gt; 15) with the same value you
+  /// pass as [titleGlass].
+  final Widget? title;
+  final double titleOpacity;
+  /// 0 = flat text (page at the top), 1 = text inside a 51px glass pill.
+  /// Search: (offset / 40).clamp(0, 1). BTC: the dock progress `d` below.
+  final double titleGlass;
+  /// Moves the title away from its docked spot. BTC page: the header title IS
+  /// the coin row&#x27;s title (hide the one in the page). It rides up with the
+  /// row, then docks smoothly:
+  ///   titleGlass   = d
+  ///   d            = smoothstep(((scroll - max(0, rowY - 48)) / 48).clamp(0, 1))
+  ///   titleOffset  = Offset(rowX * (1 - d), max(0, rowY - scroll))
+  /// and the title&#x27;s font size goes 26 -&gt; 15 with d.
+  final Offset titleOffset;
+
+  Widget _slot(Widget? child, double width, Alignment align, [double? glassWidth]) =&gt; TweenAnimationBuilder&lt;double&gt;(
+        tween: Tween(end: child == null ? 0 : width),
+        duration: const Duration(milliseconds: 550),
+        curve: Curves.easeInOutCubic,
+        builder: (_, w, __) {
+          final h = math.min(51.0, w);
+          if (w &lt; 1) return const SizedBox.shrink();
+          return SizedBox(
+            width: w,
+            height: 51,
+            child: Center(
+              child: SizedBox(
+                width: w,
+                height: h,
+                child: Stack(fit: StackFit.expand, children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: SizedBox(
+                      width: math.min(glassWidth ?? w, w),
+                      height: h,
+                      child: LiquidGlassVisibility(
+                        visibility: glass,
+                        child: _capsuleGlass(radius: h / 2, child: const SizedBox.expand()),
+                      ),
+                    ),
+                  ),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(h / 2),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 350),
+                      child: KeyedSubtree(key: ValueKey(layout.key), child: Align(alignment: align, child: child ?? const SizedBox())),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          );
+        },
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    if (mini == null) return _header(context, false);
+    return Listener(
+      onPointerDown: (_) =&gt; onExpand?.call(),
+      child: ValueListenableBuilder&lt;bool&gt;(
+        valueListenable: mini!,
+        builder: (context, m, _) =&gt; _header(context, m),
+      ),
+    );
+  }
+
+  /// Shrinks with the bar, toward [edge]. Left parts shrink toward the left
+  /// edge and right parts toward the right, so the buttons stay pinned to the
+  /// sides instead of drifting to the middle.
+  Widget _shrink(bool m, Alignment edge, Widget child) =&gt; AnimatedSlide(
+        offset: Offset(0, m ? -6 / 51 : 0), // nudged up, like the demo
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.easeOutBack,
+        child: AnimatedScale(
+          scale: m ? .84 : 1,
+          alignment: edge,
+          duration: const Duration(milliseconds: 500),
+          curve: Curves.easeOutBack,
+          child: child,
+        ),
+      );
+
+  Widget _header(BuildContext context, bool m) =&gt; Padding(
+        padding: EdgeInsets.fromLTRB(14, MediaQuery.paddingOf(context).top + 8, 14, 0),
+        child: Stack(alignment: Alignment.center, children: [
+          if (title != null)
+            Positioned.fill(
+              child: _shrink(m, Alignment.centerLeft, AnimatedPadding(
+                duration: const Duration(milliseconds: 550),
+                curve: Curves.easeInOutCubic,
+                padding: EdgeInsets.only(left: layout.left == null ? 0 : layout.leftWidth + 12),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Transform.translate(
+                    // The pill has 18px side padding. With no left button and no
+                    // glass, pull the text back 14px so it lines up with the
+                    // page&#x27;s 18px content margin (14 header inset + 18 - 14).
+                    offset: titleOffset + Offset(layout.left == null ? -14 * (1 - titleGlass) : 0, 0),
+                    child: Opacity(
+                      opacity: titleOpacity,
+                      child: SizedBox(
+                        height: 51,
+                        child: Stack(children: [
+                          Positioned.fill(
+                            child: LiquidGlassVisibility(
+                              visibility: titleGlass,
+                              child: _capsuleGlass(radius: 25.5, child: const SizedBox.expand()),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                            child: Center(
+                              widthFactor: 1,
+                              child: DefaultTextStyle(
+                                style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600),
+                                child: title!,
+                              ),
+                            ),
+                          ),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              )),
+            ),
+          Row(children: [
+          Transform.translate(
+            offset: Offset(0, layout.leftTop),
+            child: _shrink(m, Alignment.centerLeft,
+                _slot(layout.left, layout.leftWidth, Alignment.centerLeft, layout.leftGlassWidth)),
+          ),
+          const Spacer(),
+          _shrink(m, Alignment.centerRight, _slot(layout.right, layout.rightWidth, Alignment.centerRight)),
+          ]),
+        ]),
+      );
+}
+</code></pre></div>
+  <div class="cb"><div class="cbh"><span>pubspec.yaml</span><button class="btn cp" data-for="c2">Copy</button></div><pre><code id="c2">name: glass_morph_demo
+description: Liquid glass bottom bar morphing between toolbar, Add Wallet, Accelerate + Share and search.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: &quot;&gt;=3.13.0 &lt;4.0.0&quot;
+  flutter: &quot;&gt;=3.47.0&quot;
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Pinned to the repo commit this demo was written against (1.0.0-dev.3).
+  liquid_glass_renderer:
+    git:
+      url: https://github.com/whynotmake-it/flutter_liquid_glass.git
+      path: packages/liquid_glass_renderer
+      ref: 9292da98aa1b07953cab098b725a988546f22414
+
+flutter:
+  uses-material-design: true
+</code></pre></div>
+  <div class="cb"><div class="cbh"><span>Platform flags</span><button class="btn cp" data-for="c3">Copy</button></div><pre><code id="c3">&lt;!-- android/app/src/main/AndroidManifest.xml, inside &lt;application&gt; --&gt;
+&lt;meta-data android:name=&quot;io.flutter.embedding.android.EnableImpeller&quot; android:value=&quot;true&quot; /&gt;
+&lt;meta-data android:name=&quot;io.flutter.embedding.android.EnableFlutterGPU&quot; android:value=&quot;true&quot; /&gt;
+
+&lt;!-- ios/Runner/Info.plist --&gt;
+&lt;key&gt;FLTEnableImpeller&lt;/key&gt;&lt;true/&gt;
+&lt;key&gt;FLTEnableFlutterGPU&lt;/key&gt;&lt;true/&gt;</code></pre></div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const toks=[['BTC','#f7931a','1.002','$1,245,102.24',1],['USDT','#26a17b','1.002','$12,345.00',0],['ETH','#627eea','0.84','$2,931.10',1],['DASH','#1c75bc','1.002','$1,245,102.24',1],['EOS','#111','12,345.0','$12,345.00',0],['POL','#7b3fe4','1.002','$12,345.00',0],['SOL','#14b37d','3.20','$612.40',1],['TRX','#c4243a','840.1','$201.30',0],['AVAX','#e84142','4.10','$121.90',1],['TON','#0098ea','22.4','$118.60',0]];
+$('toks').innerHTML=[...toks,...toks].map(([n,c,a,v,u],i)=>`<div class="tok" role="button" tabindex="0" data-n="${n}"><i style="background:${c}">${n.slice(0,1)}</i><div><div class="nm">${n}</div><small><em>#${i>9?1:0}</em>0xc73f…3c34c6</small></div><div class="amt">${a}<small class="${u?'up':'dn'}">${u?'&#9650;':'&#9660;'} ${v}</small></div></div>`).join('');
+$('stoks').innerHTML=[['BTC','#f7931a','12,345.0',1],['USDT','#26a17b','0.00',0],['DASH','#1c75bc','0.00',1],['FIGR_HELOC','#111','0.00',1],['POL','#7b3fe4','0.00',0],['ETH','#627eea','0.00',0],['SOL','#14b37d','0.00',0],['TRX','#c4243a','0.00',0],['AVAX','#e84142','0.00',0],['TON','#0098ea','0.00',0],['LINK','#2a5ada','0.00',0],['ARB','#2d74d6','0.00',0]].map(([n,c,a,on])=>`<div class="tok stok"><i style="background:${c}">${n.slice(0,1)}</i><div><div class="nm">${n}</div><small><em>#0</em>Ex9702…efnjNYV</small></div><div class="amt">${a}</div><button class="st${on?' on':''}" aria-pressed="${!!on}" aria-label="Favourite ${n}"><svg viewBox="0 0 24 24"><path d="M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9z"/></svg></button></div>`).join('');
+$('stoks').addEventListener('click',e=>{const b=e.target.closest('.st');if(!b)return;b.classList.toggle('on');b.setAttribute('aria-pressed',b.classList.contains('on'))});
+$('acts').innerHTML=Array.from({length:9},(_,i)=>`<div class="tok"><i style="background:#f7931a">&#8383;</i><div><div class="nm">Send</div><small>To bc10be … acd436</small></div><div class="amt dn">-0.1 BTC</div></div>`).join('');
+$('wals').innerHTML=[['Sandy Chungus','$0.00','#ff8a70,#ff6f6f'],['Wallet 2','Testnet','#4f7bff,#8fb0ff'],['MPC Wallet','$8,888,888.00','#ff4fd8,#9fe8ff'],['Lucky MPC Wallet','$0.00','#ffd49a,#ffb05c'],['Lucky MPC Wallet','$0.00','#e070ff,#a07bff'],['Lucky MPC Wallet','$0.00','#4ff,#999'],['Lucky MPC Wallet','$0.00','#ffff70,#ffd84f'],['Lucky MPC Wallet','$0.00','#ffa44f,#9fd0ff']].map(([n,v,g])=>`<div class="wc"><i style="background:linear-gradient(135deg,${g})"></i><div><b>${n}</b><small>${v}</small></div><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></div>`).join('');
+
+let ctaCol='#3d3df5',ctaDim=false; // main bar button: colour and dimmed (form not ready)
+// ======== Figma flows (Send, Receive, Swap, Settings) ========
+// Built from the Figma page "⚡️Coinwallet 3.3-Liquid Glass". Rule: no back
+// button on top. Back and the page's main action live in the bottom bar.
+// XP[key] = {html, bar:'back'|'wallet'|'share', cl: main label, al/sl: share-mode labels,
+//            cta(), acc(), ready() -> false dims the main button, col: main colour, R: header actions}
+const XP={};
+const SV=(d,w=2)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const IC={
+  chev:SV('<path d="M9 6l6 6-6 6"/>'),down:SV('<path d="M6 9l6 6 6-6"/>'),paste:SV('<rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>'),
+  scan:SV('<path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 12h10"/>'),
+  book:SV('<rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="10" r="2.5"/><path d="M8.5 16a3.5 3.5 0 0 1 7 0"/>'),
+  plus:SV('<path d="M12 5v14M5 12h14"/>'),search:SV('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'),
+  copy:SV('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>'),ext:SV('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'),
+  pen:SV('<path d="M4 20h4L19 9l-4-4L4 16z"/>'),eye:SV('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+  globe:SV('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),coin:SV('<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10h5a2 2 0 0 1 0 4H9"/>'),
+  bell:SV('<path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'),dots:SV('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'),
+  lock:SV('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),finger:SV('<path d="M12 11v3M8 8a5 5 0 0 1 8 0M6 12a6 6 0 0 1 12 0c0 3-1 6-2 8M9 21c1-2 1.5-4.5 1.5-7M14 14c0 2.5-.5 4.5-1.5 7"/>'),
+  key:SV('<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>'),shield:SV('<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>'),
+  path:SV('<circle cx="12" cy="12" r="8"/>'),gas:SV('<path d="M12 3l6 9-6 9-6-9z"/>'),test:SV('<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>'),
+  centre:SV('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>'),phone:SV('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>'),
+  box:SV('<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>'),head:SV('<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="2" y="14" width="5" height="6" rx="2"/><rect x="17" y="14" width="5" height="6" rx="2"/>'),
+  trash:SV('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),list:SV('<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'),
+  doc:SV('<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/>'),swap:SV('<path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/>'),rocket:SV('<path d="M5 15c-1.5 1.5-2 5-2 5s3.5-.5 5-2M9 15l-3-3c1-4 5-9 12-9 0 7-5 11-9 12z"/><circle cx="15" cy="9" r="1.5"/>'),
+};
+const COL={BTC:'#f7931a',USDT:'#26a17b',ETH:'#627eea',DASH:'#1c75bc',POL:'#7b3fe4',BNB:'#f3ba2f',XRP:'#23292f',TRX:'#c4243a',FIGR_HELOC:'#222',EOS:'#111'};
+const ti=(n,s='')=>`<span class="ti ${s}" style="background:${COL[n]||'#444'}">${n==='BTC'?'&#8383;':n==='USDT'?'T':n.slice(0,1)}</span>`;
+const li=(n,sub,amt='',amt2='',extra='')=>`<div class="li" ${extra}>${ti(n)}<div><div class="nm">${n}</div><small>${sub}</small></div>${amt?`<div class="amt">${amt}<small>${amt2}</small></div>`:''}</div>`;
+const fld=(label,ph,opt={})=>`<div class="fl">${label}${opt.r?`<span>${opt.r}</span>`:''}</div><label class="in${opt.cls?' '+opt.cls:''}"><input ${opt.type?`type="${opt.type}"`:''} placeholder="${ph}" ${opt.v?`value="${opt.v}"`:''} ${opt.id?`id="${opt.id}"`:''} ${opt.attr||''}>${opt.ic?`<button type="button" ${opt.act?`data-act="${opt.act}"`:''} aria-label="${opt.lab||'Paste'}">${IC[opt.ic]}</button>`:''}</label>`;
+const dd=(label,v,act,icon='')=>`<div class="fl">${label}</div><div class="in dd" role="button" tabindex="0" data-act="${act}"><span style="display:flex;align-items:center;gap:10px">${icon}<span class="dv">${v}</span></span>${IC.down}</div>`;
+const kv=(k,v,s='')=>`<div class="kv"><span>${k}</span><b>${v}${s?`<small>${s}</small>`:''}</b></div>`;
+const tabz=(names,grp)=>`<div class="tabz" data-g="${grp}">${names.map((n,i)=>`<span class="${i?'':'on'}" data-i="${i}">${n}</span>`).join('')}</div>`;
+const pane=(grp,i,html)=>`<div class="pane${i?'':' on'}" data-g="${grp}" data-i="${i}">${html}</div>`;
+const ttl=(t,cls='')=>`<h2 class="mw ${cls}">${t}</h2>`;
+const tg=(k,on)=>`<button class="tg" data-k="${k}" aria-pressed="${!!on}" aria-label="${k}"></button>`;
+const srow=(ic,t,right,act)=>`<div class="srow" ${act?`data-act="${act}" role="button" tabindex="0"`:''}>${IC[ic]}<span>${t}</span>${right}</div>`;
+const go2=(v='')=>`<span class="v">${v}${IC.chev.replace('<svg','<svg class="chev"')}</span>`;
+const QR=()=>$('sin').querySelector('.qr').outerHTML.replace('class="qr"','class="qr2"');
+const RX0=$('sin').innerHTML; // the Receive drawer, used by the BTC page
+const toast=(t,ms=1300)=>{const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('on'),ms)};
+const contacts=[['Bob','0x47c6…8d72f1','#c4d43a'],['Charlie','0x5c68…9e12a4','#c4d43a'],['Bob Marley','0xc73f…3c34c6','#f5b70a'],['張三','0xc73f…3c34c6','#0bc5d6'],['Hong 10','0xc73f…3c34c6','#c4d43a']];
+const cRow=([n,a,c],i)=>`<div class="li" data-act="pickTo" data-n="${n}"><span class="ti s" style="background:${c}">${n.slice(0,1)}</span><div><div class="nm">${n}</div><small>${a}</small></div></div>`;
+const sendToks=[['BTC','<em>Legacy</em> #0 0xc73f…3c34c6','1.002','$110.24'],['USDT','#0 0xc73f…3c34c6','1.002','$110.24'],['DASH','<em>Legacy</em> #0 0xc73f…3c34c6','1.002','$110.24'],['POL','#0 0xc73f…3c34c6','1.002','$110.24']];
+const pickList=(act)=>`<label class="in" style="margin-bottom:12px">${IC.search}<input placeholder="Search by name / token address" data-filter></label>`+sendToks.map(([n,s,a,b])=>li(n,s,a,b,`data-act="${act}" data-n="${n}"`)).join('');
+
+// ---------- SEND ----------
+XP.sfrom={bar:'back',html:ttl('Send From')+tabz(['Tokens','NFTs'],'sf')+pane('sf',0,pickList('sendTok'))+pane('sf',1,'<p class="hint">No NFTs yet.</p>')};
+XP.sto={bar:'back',html:ttl('Send To')+`<div class="fl">To<span style="display:flex;gap:14px">${IC.book.replace('<svg','<svg width="20" height="20"')}${IC.scan.replace('<svg','<svg width="20" height="20"')}</span></div><label class="in"><input id="toAddr" placeholder="Recipient address / name"><button type="button" data-act="pasteTo" aria-label="Paste">${IC.paste}</button></label>`+
+  tabz(['Recently used','Address book','Other wallets'],'st').replace('margin:4px','margin:22px')+
+  pane('st',0,['Used 2 mins ago','Used 3 hours ago','Used yesterday','Used on 11 Dec'].map(t=>`<div class="li" data-act="pickTo" data-n="0x1234…abcdef"><span class="ti s" style="background:#2a2b45">&#9670;</span><div><div class="nm">0x1234 … abcdef</div><small>${t}</small></div></div>`).join(''))+
+  pane('st',1,contacts.map(cRow).join('')+'<button class="lnk" data-act="addrBook" style="display:block;margin:10px auto">Manage address book</button>')+
+  pane('st',2,[['Wallet 1','#f5b70a'],['Wallet2','#f5b70a'],['錢包1','#0bc5d6'],['錢包 2','#f5b70a']].map(([n,c])=>cRow([n,'#0 0xc73f…3c34c6',c])).join('')),
+  cl:'Next',ready:()=>$('toAddr').value.trim().length>3,cta:()=>{S.to=$('toAddr').value.trim();nav('amt')}};
+const S={tok:'USDT',to:'0xc73f…3c34c6',amt:0,bal:10000};
+XP.amt={bar:'wallet',html:ttl('Amount')+`<div class="card"><small>From</small><div class="ln">${ti('USDT','s')}<span>0x1234 … abcdef</span></div></div><div class="card"><small>To</small><div class="ln">${ti('USDT','s')}<span id="amtTo">0xc73f…3c34c6</span></div></div>`+
+  `<div class="big" id="amtBig">0 USDT</div><div class="hint" id="amtUsd">≈ $0</div><input class="rng" type="range" min="0" max="100" value="0" id="amtR" aria-label="Amount"><div class="hint" style="text-align:right">Balance: <b style="color:#fff">10000 USDT</b></div>`+
+  fld('Destination tag','Numeric digits only',{r:'0 / 10',ic:'paste',attr:'inputmode="numeric"'}),
+  ready:()=>S.amt>0,cl:()=>S.amt>0?`Send ${S.amt.toLocaleString()} USDT`:'Send',cta:()=>nav('conf')};
+XP.txd={bar:'share',al:'Accelerate',sl:'Share',R:[['txt','New transfer','newTx']],html:ttl('Send')+`<div class="coin" style="margin:0 0 6px">${ti('USDT')}<div><h3>-50 <span style="font-size:15px;font-weight:500">USDT</span></h3><small style="color:#8d8fa8;font:400 13px Inter">$50.00</small></div></div>`+
+  `<div class="stat"><div><small>Status</small><span class="cy" id="txStat">Broadcasting</span></div><div><small>Date</small>29 Apr 2025, 12:23 PM</div></div>`+
+  `<div class="fl">To<span style="display:flex;gap:14px">${IC.ext.replace('<svg','<svg width="18" height="18"')}</span></div><div class="mono"><span style="font:500 12px Inter;color:#cfd0e0">Jimmy Ou</span><br>0x123467890abcedfe123456783456734 90abcd</div>`+
+  `<div class="fl">Hash<span>${IC.ext.replace('<svg','<svg width="18" height="18"')}</span></div><div class="mono">0x123467890abcedfe123456783456734 90abcd</div>`+
+  kv('Nonce','92')+kv('Network fee','0.000032 ETH','$0.12')+kv('Total','$55.02'),acc:()=>sheet('accel'),cta:()=>toast('Share sheet')};
+XP.int={bar:'wallet',cl:'Share',cta:()=>toast('Share sheet'),html:ttl('Interact')+tabz(['Info','Data'],'it')+
+  pane('it',0,`<div class="coin" style="margin:0 0 6px">${ti('ETH')}<div><h3>0 <span style="font-size:15px;font-weight:500">ETH</span></h3></div></div><div class="stat"><div><small>Status</small><span class="cy">Broadcasting</span></div><div><small>Date</small>29 Apr 2025, 4:12 pm</div></div><div class="fl">To</div><div class="mono">0x123467890abcedfe123456783456734 90abcd</div><div class="fl">Hash</div><div class="mono">0x123467890abcedfe123456783456734 90abcd</div>`+kv('Nonce','92')+kv('Network fee','0.000847 (~$0.50)')+kv('Est. Total','~$ 0.02'))+
+  pane('it',1,`<div class="fl">Parameter<span>${IC.copy.replace('<svg','<svg width="16" height="16"')}</span></div><div class="cbox">[\n  {\n    "constant": true,\n    "inputs": [],\n    "name": "name",\n    "outputs": [{ "name": "", "type": "string" }],\n    "payable": false,\n    "stateMutability": "view",\n    "type": "function"\n  },\n  {\n    "constant": false,\n    "inputs": [{ "name": "_upgraded", "type": "address" }],\n    "name": "deprecate",\n    "outputs": [],\n    "type": "function"\n  }\n]</div><button class="lnk" data-act="expand" style="display:block;margin:4px auto;text-decoration:none;color:#c9cadb">Expand +</button><div class="fl">Data</div><div class="cbox" style="white-space:normal;word-break:break-all">606060405260008060146101000a81548160ff021916908315150217905550600060035560006004553415620000345760008080fd5b6040516200d3803806200d38083398101604052808051906020019091905050</div>`)};
+
+// ---------- RECEIVE ----------
+XP.rfrom={bar:'back',html:ttl('Receive')+pickList('rcvTok')};
+XP.rcv={bar:'share',al:'Copy',sl:'Share',acc:()=>toast('Copied: 0fljqfjq2t5kd095tu9bmlwrpgpifwkc'),cta:()=>toast('Share sheet'),html:`<h2 class="mw" id="rcvT">Receive USDT</h2><div class="warn"><span>&#9888;</span><span>Only transfer <b id="rcvW">USDT</b> on the <b>BSC</b> network to this address.</span></div><div style="text-align:center"><span class="chip">${ti('BNB','s')}BNB Smart Chain</span></div>__QR__<div class="mono" style="text-align:center">0fljqfjq2t5kd095tu9bmlwrpgpifwkcmlScdafewifmfk</div>`};
+
+// ---------- SWAP ----------
+const SW={from:'USDT',to:'BNB',side:'from',tab:0,loading:false};
+const tokCard=(side,lab)=>`<div class="card"><small style="display:flex;justify-content:space-between">${lab}${side==='from'?'<span>Balance: <b style="color:#fff">1.0024</b> <em style="font-style:normal;border:1px solid #8d8fa8;border-radius:6px;padding:0 4px">Max</em></span>':''}</small><div class="ln" style="justify-content:space-between"><button class="chip" style="margin:0" data-act="pick_${side}">${ti(SW[side],'s')}<span data-sw="${side}">${SW[side]}</span> ${IC.down.replace('<svg','<svg width="14" height="14"')}</button><span style="font:600 22px Poppins" data-q="${side}">${side==='from'?'1.00':'0.123'}</span></div><small>0x1234…abcdef</small></div>`;
+const provs=[['1inch','Best'],['Transak','(3.1%)'],['Switchere','(3.1%)']];
+XP.swap={bar:'wallet',html:ttl('Exchange Rates')+tabz(['CEX','Swap'],'sw')+tokCard('from','From')+`<button class="swp" data-act="flip" aria-label="Switch tokens">${IC.swap.replace('<svg','<svg width="16" height="16"')}</button>`+tokCard('to','To')+
+  `<div id="swQ"></div>`,ready:()=>!SW.loading,cl:()=>SW.loading?'Getting Quote…':SW.tab?'Swap':'Confirm',cta:()=>SW.tab?(toast('Swap submitted'),nav('hist')):sheet('prov')};
+XP.tpick={bar:'back',html:`<h2 class="mw" id="tpT">From</h2>`+pickList('swTok').replace(/1\.002/g,'12,345.0')};
+XP.hist={bar:'back',html:ttl('History')+'<div class="gh">Today</div>'+[['Swap USDC to USDC.e','To bc10be … acd436','+100 USDC.e','cg'],['Bridge to Polygon','To bc10be … acd436','+100 USDC.e','cg'],['Approval','with bc10be … acd436','0 POL',''],['Send','To bc10be … acd436','-120.44 USDT','cr'],['Receive','From bc10be … acd436','+1.02 BTC','cg']].map(([n,s,a,c])=>`<div class="li"><span class="ti s" style="background:#2a2b45">${IC.swap.replace('<svg','<svg width="14" height="14"')}</span><div><div class="nm">${n}</div><small>${s}</small></div><div class="amt ${c}" style="font-size:13px">${a}</div></div>`).join('')+
+  '<div class="gh">Yesterday</div>'+`<div class="li" data-act="openInt"><span class="ti s" style="background:#627eea">E</span><div><div class="nm">Interact</div><small>With 0x1234 … acd142</small></div><div class="amt cr" style="font-size:13px">-0.05 ETH</div></div>`};
+
+// ---------- SETTINGS ----------
+XP.set={bar:'back',html:ttl('Settings')+'<div class="gh">Preference</div>'+srow('globe','Regional',go2('English, UTC+8'),'reg')+srow('coin','Token',go2('Add / Customize token'),'tokset')+srow('bell','Notification',tg('notif',1))+
+  '<div class="gh">Security</div>'+srow('dots','Reset PIN / Password',go2(),'pin')+srow('lock','Auto lock',tg('lock',0))+srow('finger','Biometric authentication',tg('bio',1))+srow('shield','Two-Factor authentication',tg('2fa',0))+`<div id="permRow" style="display:none">${srow('list','2FA Permission',go2(),'perm')}</div>`+
+  '<div class="gh">Advanced</div>'+srow('path','Custom derivation path',tg('deriv',0))+srow('gas','Custom network fee',tg('gas',1))+srow('test','Testnet support',tg('testnet',1))+srow('centre','CoinWallet Centre',go2(),'cwc')+
+  '<div class="gh">About</div>'+srow('phone','About device',go2(),'dev')+srow('box','About app',go2(),'about')+srow('head','Contact support',go2(),'support')+
+  '<div class="gh cr">Danger zone</div>'+srow('trash','Clear all wallets',go2(),'del')};
+XP.reg={bar:'back',html:ttl('Regional Settings')+dd('Language','English','lang')+dd('Time Zone','Use device settings','tz')};
+XP.tokset={bar:'back',R:[['ic','plus','imp']],html:ttl('Token Settings')+tabz(['Tokens','NFTs'],'ts')+`<label class="in" style="margin-bottom:12px">${IC.search}<input placeholder="Search by name / token address" data-filter></label>`+
+  [['BTC',''],['BTC','#0 0xc73f…3c34c6'],['FIGR_HELOC','#0 0xc73f…3c34c6'],['FIGR_HELOC','#0 0xc73f…3c34c6'],['USDT','#0 0xc73f…3c34c6']].map(([n,s])=>li(n,s,'','','data-act="tokd"')).join('')};
+XP.imp={bar:'wallet',cl:'Submit',ready:()=>$('impAddr').value.trim().length>5,cta:()=>{toast('Token imported');nav(stack[stack.length-2])},html:ttl('Import Token')+dd('Network','XRP','net',ti('XRP','s'))+fld('Token address',"Token's contract address",{id:'impAddr',ic:'paste'})+
+  `<div class="fl">Environment</div><div class="rad on" data-r="env">${'<i></i>'}Mainnet</div><div class="rad" data-r="env"><i></i>Testnet</div>`};
+XP.tokd={bar:'wallet',cl:'Submit',cta:()=>{toast('Saved');nav('tokset')},html:`<div class="coin" style="margin:0 0 10px">${ti('BTC')}<div><h3 style="font-size:24px">Bitcoin</h3><small style="color:#8d8fa8">BTC</small></div></div>`+fld('Full name','',{v:'Bitcoin'})+fld('Derivation path','',{v:"m/44'/0'/0'/0/{index}"})+fld('Decimal places','',{v:'6'})+fld('Explorer URL','',{v:'lorer.cloverpool.com/btc/address/{address}'})+fld('Transaction URL','',{v:'lorer.cloverpool.com/btc/tx/{hash}'})+'<button class="lnk" data-act="reset" style="color:#e4f25a">Reset default</button>'};
+XP.tfa={bar:'back',html:ttl('Enable Two-Factor Authentication?')+'<p class="sub">With Two-Factor (2FA) Authentication, you can protect your account with another layer of security by using your PIN and an authentication app.</p>'+
+  [['gauth','Google Authenticator','Protect with Google Authenticator Code'],['pwd2','Password','Protect with a secondary password'],['pat','Unlock Pattern','Protect with custom drawn pattern']].map(([k,b,s])=>`<div class="opt" data-act="${k}" role="button" tabindex="0"><b>${b}</b><small>${s}</small></div>`).join('')};
+XP.gauth={bar:'wallet',cl:'Submit',ready:()=>/^\d{6}$/.test($('gaCode').value),cta:()=>done2fa(),html:ttl('Setup 2FA - Google Authenticator')+'<p class="sub">Scan with Google Authenticator App to bind, then enter the code you receive.</p>__QR__'+fld('Google Authenticator code','Enter code',{id:'gaCode',attr:'inputmode="numeric" maxlength="6"'})};
+XP.pwd2={bar:'wallet',cl:'Submit',ready:()=>{const a=$('p2a').value,b=$('p2b').value;return a.length>=6&&a===b},cta:()=>done2fa(),html:ttl('Setup 2FA - Secondary Password')+'<p class="sub">Set a password that you will use to unlock CoinWallet together with your Security PIN or Password.</p>'+fld('Password','Enter password',{id:'p2a',type:'password',ic:'eye',act:'peek',lab:'Show'})+fld('Confirm Password','Confirm password',{id:'p2b',type:'password',ic:'eye',act:'peek',lab:'Show'})+'<p class="hint">At least 6 characters.</p>'};
+XP.pat={bar:'back',html:ttl('Setup 2FA - Unlock Pattern')+'<p class="sub" id="patSub">Draw a pattern using at least 5 connected points</p><div class="dots9" id="dots9"></div><p class="hint bad" id="patErr" style="text-align:center;visibility:hidden">Min 5 connecting points</p>'};
+XP.perm={bar:'back',R:[['txt','Use default','permDef']],html:ttl('2FA Permission')+'<div class="gh">Security Permission</div>'+[['Unlock CoinWallet',0],['Reset Wallet Password',1],['Modify 2FA Permission',1],['Replace MPC wallet device',0]].map(([t,o])=>`<div class="srow"><span>${t}</span>${tg('p',o)}</div>`).join('')+
+  '<div class="gh">Wallet Permission</div>'+[['Export seed phrase / Mpc Key shard',1],['Export address private Key',0],['Delete wallet',1],['Clear all wallets',1],['Send crypto / NFT',1]].map(([t,o])=>`<div class="srow"><span>${t}</span>${tg('p',o)}</div>`).join('')};
+XP.cwc={bar:'wallet',cl:'Link to CoinWallet Centre',cta:()=>nav('link'),html:`<svg viewBox="0 0 200 140" style="display:block;width:220px;margin:30px auto 10px"><defs><linearGradient id="cwg" x1="0" x2="1"><stop offset="0" stop-color="#3d3df5"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><ellipse cx="100" cy="120" rx="90" ry="14" fill="#1d1e33"/><rect x="40" y="30" width="120" height="80" rx="10" fill="url(#cwg)" opacity=".85"/><rect x="52" y="44" width="60" height="8" rx="4" fill="#fff" opacity=".7"/><rect x="52" y="60" width="90" height="6" rx="3" fill="#fff" opacity=".4"/><rect x="52" y="72" width="70" height="6" rx="3" fill="#fff" opacity=".4"/><circle cx="150" cy="100" r="16" fill="#0d0d1e" stroke="#fff" stroke-width="2"/><path d="M144 100v-4a6 6 0 0 1 12 0v4M142 100h16v9h-16z" fill="none" stroke="#fff" stroke-width="2"/></svg><h2 class="mw" style="text-align:center;font-size:24px">CoinWallet Centre</h2><p class="sub" style="text-align:center">Bind to CoinWallet Centre today to enable smart contract deployment and interaction!</p><button class="lnk" style="display:block;margin:0 auto" data-act="whatCwc">What is CoinWallet Centre?</button>`};
+XP.link={bar:'wallet',cl:'Bind',ready:()=>$('bindC').value.trim().length===14,cta:()=>{toast('Linked');nav('cwcd')},html:ttl('Link to CoinWallet Centre')+'<p class="sub">Link your CoinWallet device to CoinWallet Centre to manage your smart contracts.</p>'+fld('Binding code','14-char code',{id:'bindC',ic:'paste',attr:'maxlength="14"',r:IC.scan.replace('<svg','<svg width="18" height="18"')})+'<button class="lnk" data-act="howBind">How to get binding code?</button>'};
+XP.cwcd={bar:'back',R:[['txt','Re-sync','resync']],html:ttl('CoinWallet Centre')+tabz(['Basic info','Sync status'],'cw')+pane('cw',0,kv('Corporate ID','123456780')+kv('Corporate Name','CompanyABC')+kv('Email','company@email.com')+kv('Bound Time','2024-07-24 10:37')+kv('Last Synced','2024-07-24 10:37'))+
+  pane('cw',1,[['Sandy Chungus','Failed','#ff8a70'],['Wallet 2','Linked to 4571339762647041','#f5b70a'],['MPC Wallet','Linked to 4571339762647041','#25d3a8'],['Lucky MPC Wallet','Failed','#e5484d']].map(([n,s,c])=>`<div class="li"><span class="ti s" style="background:${c}">${n.slice(0,1)}</span><div><div class="nm">${n}</div><small class="${s==='Failed'?'cr':''}">${s}</small></div></div>`).join(''))};
+XP.dev={bar:'back',html:ttl('Device Details')+'<div class="fl">Device ID</div><div style="font:600 14px Poppins">101cd6f371233a46</div><div class="fl">Device UUID</div><div style="font:600 13px Poppins">292f1aba-978c-4495-bc94-9f1bccfa6d14</div><div class="fl">Device Public Key</div><div class="mono" style="font-weight:500">-----BEGIN PUBLIC KEY-----<br>MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDQCaQ8dggrCyyRsIvs/ANqzso85sfnnDB+8XJGhuNlu/ye6kiwpv7WrTSikkNvKYCq/hUGYchfJuIPSAOJOdC+cEebju6h+VE6b30tqh0laBVIBBAulya1009006+2A7exb2uwIDAQAB<br>-----END PUBLIC KEY-----</div>'};
+XP.about={bar:'back',html:`<div style="text-align:center;margin:20px 0 26px"><span class="ti" style="width:72px;height:72px;margin:0 auto 10px;background:#3d3df5;border-radius:20px;font-size:30px">&#8383;</span><b style="display:block;font:600 18px Poppins">CoinWallet</b><small style="color:#8d8fa8">V 2.0.29+1414</small></div>`+srow('list','Debug Log',go2(),'dbg')+srow('shield','Terms of Service',go2(),'terms')+srow('ext','Website',go2(),'web')};
+XP.dbg={bar:'back',html:ttl('Debug Log')+Array.from({length:8},(_,i)=>`<div class="li"><div><div class="nm" style="font-size:14px">GORefreshToken</div><small>EnloginPedTokenDecrypt</small></div><div class="amt" style="font:400 12px Inter;color:#c9cadb">2025/05/29<br>14:48:51</div><span style="width:70px;text-align:right;font:500 11px Inter" class="${i<2?'cg':'cy'}">${i<2?'Reported':'&#9888;'}</span></div>`).join('')};
+XP.del={bar:'wallet',col:'#e5484d',cl:'Confirm & Delete Wallets',ready:()=>[...$('pX_del').querySelectorAll('.chk')].every(c=>c.classList.contains('on'))&&$('delW').value==='DELETE',cta:()=>{toast('All wallets deleted (demo)');nav('home')},
+  html:ttl('Delete All Wallets','red')+'<p class="sub">There is no point of return after you proceed, please take note that</p>'+['I understand this will permanently remove access to my assets in this app.','I have backed up my private key / recovery phrase.','I understand this action cannot be undone.','I acknowledge that I am solely responsible for any loss of digital assets after deleting all wallets.'].map(t=>`<div class="chk" role="checkbox" aria-checked="false" tabindex="0"><i></i><span>${t}</span></div>`).join('')+fld('<span style="color:#c9cadb">Enter <b style="color:#fff">DELETE</b> to proceed</span>','DELETE',{id:'delW',attr:'autocomplete="off"'})};
+XP.addr={bar:'back',R:[['ic','plus','addaddr']],html:ttl('Address Book')+`<label class="in" style="margin-bottom:14px"><input placeholder="Recipient address / name" data-filter><button type="button" aria-label="Paste">${IC.paste}</button></label>`+tabz(['Mainnet','Testnet'],'ab')+pane('ab',0,contacts.map(cRow).join('').replace(/data-act="pickTo"/g,'data-act="editAddr"'))+pane('ab',1,'<p class="hint">No testnet addresses.</p>')};
+XP.addaddr={bar:'wallet',cl:'Submit',R:[['txt','Remove','rmAddr','cr']],ready:()=>$('aaN').value.trim()&&$('aaA').value.trim().length>5,cta:()=>{toast('Address saved');nav('addr')},html:`<h2 class="mw" id="aaT">Add Address</h2>`+fld('Name','',{id:'aaN',r:'',attr:'maxlength="16"'})+'<div class="hint" id="aaC">0/16</div>'+dd('Network','Ethereum','net',ti('ETH','s'))+fld('Address','Eg. 0x12345',{id:'aaA',ic:'paste',r:IC.scan.replace('<svg','<svg width="18" height="18"')})+
+  `<div class="fl">Environment</div><div class="rad on" data-r="env2"><i></i>Mainnet</div><div class="rad" data-r="env2"><i></i>Testnet</div>`};
+
+// Build the pages (same shell as the others: scroll, edge, header, dim).
+for(const k in XP){const d=document.createElement('div');d.className='page off xp';d.id='pX_'+k;
+  d.innerHTML=`<div class="scroll">${XP[k].html.replace('__QR__',QR())}</div><div class="edge"></div><div class="hdr"></div><div class="dim"></div>`;$('phone').insertBefore(d,$('tb'));
+  if(XP[k].R){const sp=document.createElement('span');sp.className='ra';sp.dataset.p=k;
+    sp.innerHTML=XP[k].R.map(([t,v,act,c])=>t==='ic'?`<button class="one" data-act="${act}" aria-label="${v}">${IC[v]}</button>`:`<button class="txt ${c||''}" data-act="${act}" style="position:static">${v}</button>`).join('');$('tR').appendChild(sp)}}
+// Failed variant of the result page (side panel: "Next send fails")
+$('pOk').querySelector('.scroll').insertAdjacentHTML('afterbegin','<div class="fail"><svg viewBox="0 0 74 74" width="74" height="74" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"><circle cx="26" cy="30" r="1.5"/><circle cx="48" cy="30" r="1.5"/><path d="M22 52c8-8 22-8 30 0"/></svg></div>');
+$('pOk').insertAdjacentHTML('beforeend','<div class="fbtns"><button data-act="failCancel">Cancel</button><button data-act="failRetry">Confirm</button></div>');
+$('tlab').textContent='View details';
+
+// Liquid refraction map: blur the shape, take its slope, write it as an x/y
+// displacement image. Content near the rim bends inward like thick glass.
+const LQ=!!(navigator.userAgentData&&navigator.userAgentData.brands.some(b=>/Chrom/.test(b.brand)));
+if(LQ)document.body.classList.add('lq');
+const mapCache={},cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+function setMap(id,d,W,H){
+  W=Math.max(1,Math.round(W));H=Math.max(1,Math.round(H));
+  const key=W+'x'+H+d;if(mapCache[id]===key)return;mapCache[id]=key;
+  cv.width=W;cv.height=H;cx.fillStyle='#000';cx.fillRect(0,0,W,H);
+  cx.filter='blur(7px)';cx.fillStyle='#fff';cx.fill(new Path2D(d));cx.filter='none';
+  const src=cx.getImageData(0,0,W,H).data,out=cx.createImageData(W,H),o=out.data,v=(x,y)=>src[(Math.min(H-1,Math.max(0,y))*W+Math.min(W-1,Math.max(0,x)))*4];
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4,gx=v(x+1,y)-v(x-1,y),gy=v(x,y+1)-v(x,y-1);
+    o[i]=128+Math.max(-127,Math.min(127,gx*1.6));o[i+1]=128+Math.max(-127,Math.min(127,gy*1.6));o[i+2]=128;o[i+3]=255}
+  cx.putImageData(out,0,0);
+  const fe=document.getElementById(id);fe.setAttribute('width',W);fe.setAttribute('height',H);fe.setAttribute('href',cv.toDataURL());
+}
+// Scale an SVG path (M L C H V A Z) around (ox,oy), then shift down by ty.
+function scaleD(d,s,ox,oy,ty,tx=0){
+  const X=x=>f(ox+(x-ox)*s+tx),Y=y=>f(oy+(y-oy)*s+ty);
+  return d.replace(/([MLCHVAZ])([^MLCHVAZ]*)/g,(_,c,a)=>{
+    const n=a.trim()?a.trim().split(/[\s,]+/).map(Number):[];let o=[];
+    if(c==='H')o=n.map(X);else if(c==='V')o=n.map(Y);
+    else if(c==='A')for(let i=0;i<n.length;i+=7)o.push(f(n[i]*s),f(n[i+1]*s),n[i+2],n[i+3],n[i+4],X(n[i+5]),Y(n[i+6]));
+    else for(let i=0;i<n.length;i+=2)o.push(X(n[i]),Y(n[i+1]));
+    return c+o.join(' ')+' ';
+  });
+}
+// Springy minimize, like Safari's shrinking bar.
+let mini=0,miniT=0,miniV=0,mraf=0;
+function setMini(on){miniT=on?1:0;if(!mraf)mraf=requestAnimationFrame(mstep)}
+// The header shrinks with the bar: same spring value, read by CSS as --mini.
+const miniTop=()=>$('phone').style.setProperty('--mini',f(mini));
+function mstep(){miniV+=(miniT-mini)*.14;miniV*=.74;mini+=miniV;
+  if(Math.abs(miniT-mini)<.002&&Math.abs(miniV)<.002){mini=miniT;mraf=0;render();miniTop();return}
+  render();miniTop();mraf=requestAnimationFrame(mstep)}
+const H=51,R=H/2,REST=12; // from the Figma frame: 51px tall, ~12px gaps
+let blend=9,dur=550,raf=0;
+const ease=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const cl=v=>Math.max(0,Math.min(1,v));
+const f=n=>n.toFixed(2);
+
+// Capsules: {x,w}. Small ones shrink to a circle of diameter w, like a drop.
+function rad(c){return Math.min(c.h||H,c.w)/2}
+function path(caps){
+  caps=caps.filter(c=>c.w>.5);
+  const chains=[];let cur=[caps[0]];
+  for(let i=1;i<caps.length;i++){
+    const a=caps[i-1],b=caps[i],gap=b.x-a.x-a.w;
+    const m=blend>0?cl(1-gap/blend):0;
+    a.m=m;a.gap=gap;
+    if(m>0)cur.push(b);else{chains.push(cur);cur=[b]}
+  }
+  chains.push(cur);
+  return chains.map(ch=>{
+    const r=ch.map(rad),top=r.map(v=>R-v),bot=r.map(v=>R+v),k=ch.length-1;
+    let d=`M${f(ch[0].x+r[0])},${f(top[0])}`;
+    const neck=(i,yA,yB,flip)=>{ // between ch[i] and ch[i+1]
+      const a=ch[i],ra=r[i],rb=r[i+1],m=a.m,kk=m*m*(3-2*m);
+      const hn=Math.min(ra,rb)*(.15+.85*kk),ny=flip?R+hn:R-hn;
+      const x1=a.x+a.w-ra,x2=ch[i+1].x+rb,xm=a.x+a.w+a.gap/2,s=(Math.min(ra,rb)*.5+a.gap/2)*.55;
+      return flip
+        ?` C${f(x2-rb*.8)},${f(yB)} ${f(xm+s)},${f(ny)} ${f(xm)},${f(ny)} C${f(xm-s)},${f(ny)} ${f(x1+ra*.8)},${f(yA)} ${f(x1)},${f(yA)}`
+        :` C${f(x1+ra*.8)},${f(yA)} ${f(xm-s)},${f(ny)} ${f(xm)},${f(ny)} C${f(xm+s)},${f(ny)} ${f(x2-rb*.8)},${f(yB)} ${f(x2)},${f(yB)}`;
+    };
+    for(let i=0;i<=k;i++){
+      d+=` L${f(ch[i].x+ch[i].w-r[i])},${f(top[i])}`;
+      if(i<k)d+=neck(i,top[i],top[i+1],false);
+    }
+    d+=` A${f(r[k])},${f(r[k])} 0 0 1 ${f(ch[k].x+ch[k].w-r[k])},${f(bot[k])}`;
+    for(let i=k;i>=0;i--){
+      d+=` L${f(ch[i].x+r[i])},${f(bot[i])}`;
+      if(i>0)d+=neck(i-1,bot[i-1],bot[i],true);
+    }
+    return d+` A${f(r[0])},${f(r[0])} 0 0 1 ${f(ch[0].x+r[0])},${f(top[0])} Z`;
+  }).join(' ');
+}
+const one=c=>c.w>.5?path([{...c}]):'';
+
+function place(el,c){
+  const h=Math.min(c.h||H,c.w);el.style.setProperty('--ps',f(c.ps||1));
+  el.style.left=c.x+'px';el.style.width=c.w+'px';el.style.top=(H-h)/2+'px';el.style.height=h+'px';el.style.borderRadius=h/2+'px';
+}
+
+// Each layout: left width, middle width, gap left|middle, gap middle|right, and content opacities.
+const KEYS=['icons','back','search','acc','lw','lsh','blue','mid','pur','field','x','kb','icons3','more','barv','menu'];
+function layout(name,W){
+  const end=(W-H-2*REST)/2,o=Object.fromEntries(KEYS.map(k=>[k,0]));o.barv=1;
+  if(name==='none')return{wl:H,wm:W-2*H-2*REST,g1:REST,g2:REST,o:{...o,back:1,icons3:1,more:1,barv:0}};
+  if(name==='detail'||name==='menu')return{wl:H,wm:W-2*H-2*REST,g1:REST,g2:REST,o:{...o,back:1,icons3:1,more:name==='menu'?0:1,barv:name==='menu'?0:1,menu:name==='menu'?1:0}};
+  if(name==='back')return{wl:H,wm:0,g1:W-H,g2:0,o:{...o,back:1}}; // back only: the right shape shrinks away
+  if(name==='base')return{wl:W-H-REST,wm:0,g1:REST,g2:0,o:{...o,icons:1,search:1}};
+  if(name==='wallet')return{wl:H,wm:0,g1:REST,g2:0,o:{...o,back:1,lw:1,blue:1}};
+  if(name==='find')return{wl:W-H-REST,wm:0,g1:REST,g2:0,o:{...o,field:1,x:1,kb:1}};
+  return{wl:H,wm:end,g1:REST,g2:REST,o:{...o,back:1,acc:1,lsh:1,blue:1,mid:1,pur:1}};
+}
+let state='base',A=null,Bn='base',p=1,snap=null;
+const lerp=(a,b,e)=>a+(b-a)*e;
+const mix=(c1,c2,e)=>'#'+[1,3,5].map(i=>Math.round(lerp(parseInt(c1.substr(i,2),16),parseInt(c2.substr(i,2),16),e)).toString(16).padStart(2,'0')).join('');
+
+function frame(W){
+  const B=layout(Bn,W), a=A||B, e=ease(p), sn=Math.sin(Math.PI*e);
+  const dip1=(Math.abs(a.wl-B.wl)>1||Math.abs(a.o.field-B.o.field)>.5)?(REST-2)*sn:0;
+  const dip2=(Math.abs(a.wm-B.wm)>1||Math.abs(a.g2-B.g2)>1)?(REST-2)*sn:0;
+  const out=cl(1-e/.4),inn=cl((e-.5)/.5),o={};
+  for(const k of KEYS){const x=a.o[k],y=B.o[k];o[k]=(k==='blue'||k==='mid'||k==='pur'||k==='kb'||k==='barv'||k==='menu')?lerp(x,y,e):Math.abs(x-y)<.01?y:x*out+y*inn}
+  return{wl:lerp(a.wl,B.wl,e),wm:lerp(a.wm,B.wm,e),g1:Math.max(0,lerp(a.g1,B.g1,e)-dip1),g2:Math.max(0,lerp(a.g2,B.g2,e)-dip2),o,e};
+}
+
+function render(){
+  const W=$('bar').clientWidth,F=frame(W),o=F.o;
+  snap={wl:F.wl,wm:F.wm,g1:F.g1,g2:F.g2,o};
+  const wr=W-F.wl-F.g1-F.wm-F.g2;
+  // Press stretch: a held shape grows a few px each side, like iOS glass buttons.
+  // Press: a single button (back, search, more, X, Add Wallet, Share, Accelerate)
+  // swells about 9px and brightens, then springs back with a small bounce.
+  // Multi-icon pills only swell a little.
+  const single=[o.back>.5,o.acc>.5,true];
+  const grow=(c,k)=>{const p=press[k];
+    if(single[k]&&c.w>.5){const b=Math.min(H,c.w),g=9*p;return{x:c.x-g/2,w:c.w+g,h:b+g,ps:(b+g)/b}}
+    const q=Math.max(0,p);return{x:c.x-PR*q,w:c.w+2*PR*q,ps:1+.03*q}};
+  const L=grow({x:0,w:F.wl},0),M=grow({x:F.wl+F.g1,w:F.wm},1),Rt=grow({x:W-wr,w:wr},2);
+  // Shrink (scroll minimize) is applied to the outline itself, not a CSS scale,
+  // so the glass clip stays exact.
+  const ms=1-.16*mini,mty=10*mini,sd=d=>ms===1?d:scaleD(d,ms,W/2,H,mty);
+  $('content').style.transform=mini?`translateY(${f(mty)}px) scale(${f(ms)})`:'';
+  const d=sd(path([{...L},{...M},{...Rt}]));
+  // Mask, not clip-path: Chromium ignores clip-path on a backdrop filter inside a
+  // scaled frame (like the Claude app), which showed frosted glass between buttons.
+  // The glass box overhangs 12px so pressed buttons can grow past the bar.
+  {const G=12,dg=scaleD(d,1,0,0,G,G),mk=`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${W+2*G}' height='${H+2*G}'><path d='${dg}'/></svg>`)}")`;
+   const gl=$('glass');gl.style.maskImage=mk;gl.style.webkitMaskImage=mk;if(LQ)setMap('mapBar',dg,W+2*G,H+2*G);}
+  $('edge').setAttribute('d',d);
+  $('blue').setAttribute('d',sd(one(Rt)));$('blue').setAttribute('opacity',f(o.blue*(ctaDim?.35:1)));
+  $('mid').setAttribute('d',sd(one(M)));
+  [L,M,Rt].forEach((c,k)=>{const h=$('hl'+k);h.setAttribute('d',c.w>.5?sd(one(c)):'');h.setAttribute('opacity',f(.14*Math.max(0,press[k])))});$('mid').setAttribute('opacity',f(o.mid*.2));
+  $('blue').setAttribute('fill',mix(ctaCol,'#5a10f5',o.pur));
+  place($('ls'),L);place($('rs'),Rt);place($('ms'),M);
+  $('ms').style.display=M.w>.5?'block':'none';
+  const wide=W-H-REST,ic=$('icons');ic.style.width=wide+'px';ic.style.left=((F.wl-wide)/2)+'px';
+  const vis=(id,v)=>{const el=$(id);el.style.opacity=v;el.style.pointerEvents=v>.95&&o.barv>.95?'auto':'none'}; // hidden bar must not catch taps
+  vis('icons',o.icons);vis('icons3',o.icons3);vis('morew',o.more);
+  const ic3=$('icons3'),w3=W-2*H-2*REST;ic3.style.width=w3+'px';ic3.style.left=((M.w-w3)/2)+'px';
+  const bv=o.barv**2,bar=$('bar');bar.style.opacity=f(bv);bar.style.transform=`scale(${f(.94+.06*bv)})`;bar.style.filter=bv<.999?`blur(${f((1-bv)*6)}px)`:'';bar.style.pointerEvents='none';for(const id of ['ls','ms','rs'])$(id).style.pointerEvents=bv>.95?'auto':'none';
+  const mn=$('menu'),m=o.menu,mg=m<=0?0:1+2.2*(m-1)**3+1.2*(m-1)**2; // spring-ish overshoot, like Safari
+  const MW=Math.min(250,W),MH=$('mi').offsetHeight;
+  mn.style.width=f(lerp(H,MW,mg))+'px';mn.style.height=f(lerp(H,MH,mg))+'px';{const w0=lerp(H,MW,mg),h0=lerp(H,MH,mg);mn.style.borderRadius=f(Math.max(26,Math.min(w0,h0)/2*(1-cl(mg))+26*cl(mg)))+'px'}
+  if(LQ&&m>0){const w2=lerp(H,MW,mg),h2=lerp(H,MH,mg),r2=Math.min(lerp(H/2,26,cl(mg)),w2/2,h2/2);setMap('mapMenu',`M${r2},0 H${w2-r2} A${r2},${r2} 0 0 1 ${w2},${r2} V${h2-r2} A${r2},${r2} 0 0 1 ${w2-r2},${h2} H${r2} A${r2},${r2} 0 0 1 0,${h2-r2} V${r2} A${r2},${r2} 0 0 1 ${r2},0 Z`,w2,h2)}
+  mn.style.bottom=bar.style.bottom||'26px';mn.style.opacity=m>0?1:0;
+  // Like the Safari recording: dots turn violet, button swells as a round blob,
+  // menu content starts out of focus and sharpens as it lands.
+  const sharp=cl((m-.3)/.55);$('mi').style.opacity=f(cl((m-.25)/.45));$('mi').style.filter=sharp<1?`blur(${f((1-sharp)*7)}px)`:'';
+  $('dots').style.opacity=f(cl(1-m*3));mn.style.pointerEvents=o.menu>.95?'auto':'none';$('scrim').style.display=o.menu>.05?'block':'none';
+  for(const b of mn.querySelectorAll('button'))b.tabIndex=o.menu>.95?0:-1;vis('field',o.field);vis('xw',o.x);
+  const kh=$('kb').offsetHeight;$('kb').style.transform=`translateY(${f((1-o.kb)*100)}%)`;$('bar').style.bottom=f(26+o.kb*(kh-26+10))+'px';
+  $('list').style.opacity=f(1-o.kb*.35);vis('backw',o.back);vis('search',o.search);vis('acc',o.acc);
+  $('lw').style.opacity=o.lw*(ctaDim?.45:1);$('lsh').style.opacity=o.lsh;
+  const ctaOn=Math.max(o.lw,o.lsh)*(o.barv>.95?1:0);$('cta').style.pointerEvents=ctaOn>.95?'auto':'none';
+  $('cta').tabIndex=ctaOn>.95?0:-1;$('acc').tabIndex=o.acc>.95?0:-1;$('back').tabIndex=o.back>.95?0:-1;
+  for(const b of ic.querySelectorAll('button'))b.tabIndex=o.icons>.95?0:-1;
+}
+
+function go(name){
+  setMini(false);
+  if(name===Bn&&p>=1)return;
+  A=snap;Bn=name;p=0;
+  if(reduce){p=1;render();return}
+  const t0=performance.now();
+  cancelAnimationFrame(raf);
+  const step=now=>{p=cl((now-t0)/dur);render();if(p<1)raf=requestAnimationFrame(step)};
+  raf=requestAnimationFrame(step);
+}
+
+$('back').addEventListener('click',()=>page!=='home'?nav(stack[stack.length-2]):go('base'));
+$('sbtn').addEventListener('click',()=>{if(page!=='home')return;nav('srch','fade');setTimeout(()=>$('q').focus({preventScroll:true}),dur*.6)});
+$('xbtn').addEventListener('click',()=>{$('q').value='';$('q').dispatchEvent(new Event('input'));$('q').blur();page==='srch'?nav('home'):go('base')});
+const rows=['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'];
+$('kb').innerHTML=rows.map((r,i)=>`<div class="kr">${i==2?'<button class="w" data-k="shift">&#8679;</button>':''}${[...r].map(c=>`<button data-k="${c}">${c}</button>`).join('')}${i==2?'<button class="w" data-k="del">&#9003;</button>':''}</div>`).join('')+'<div class="kr"><button class="w" data-k="">123</button><button class="sp" data-k=" ">space</button><button class="w" data-k="">return</button></div>';
+$('kb').addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();const k=b.dataset.k,q=$('q');if(k==='del')q.value=q.value.slice(0,-1);else if(k.length===1)q.value+=k.toLowerCase();q.dispatchEvent(new Event('input'))});
+$('q').addEventListener('input',()=>{const v=$('q').value.trim().toLowerCase();for(const el of document.querySelectorAll('#stoks .tok'))el.style.display=!v||el.textContent.toLowerCase().includes(v)?'':'none'});
+document.querySelectorAll('.cp').forEach(b=>b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText($(b.dataset.for).textContent);b.textContent='Copied'}catch(e){b.textContent='Select and copy'}setTimeout(()=>b.textContent='Copy',1500)}));
+$('pf').addEventListener('click',()=>{if(page!=='home')return;nav('srch','fade');setTimeout(()=>$('q').focus({preventScroll:true}),dur*.6)});
+$('pc').addEventListener('click',()=>{if(page==='home')nav('btc','push');setTimeout(()=>nav('conf','push'),page==='home'?dur+60:0)});
+$('pr').addEventListener('click',()=>{const go2=()=>openSheet($('icons3').querySelectorAll('button')[1]);if(page!=='btc'){if(page==='home')nav('btc','push');setTimeout(go2,dur+60)}else go2()});
+$('pd').addEventListener('click',()=>page==='home'?nav('btc','push'):go('detail'));
+$('toks').addEventListener('click',e=>{if(e.target.closest('.tok')&&Bn==='base')nav('btc','push')});
+$('toks').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest('.tok'))nav('btc','push')});
+$('who').addEventListener('click',()=>nav('mgr','reveal'));
+
+// ---- Page transitions: the page and the floating bar move in one motion ----
+// Push (token -> BTC): new page slides in from the right over the old one,
+// which drifts left and dims, like an iOS navigation push.
+// Reveal (wallet pill -> Manage Wallet): the home page slides down off the
+// screen, uncovering Manage Wallet behind it. Back slides home back up.
+let page='home',navRaf=0;const navKind={},stack=['home'];
+const PG={home:'pHome',btc:'pBtc',mgr:'pMgr',conf:'pConf',ok:'pOk',srch:'pSrch'},BARF={home:'base',btc:'detail',mgr:'wallet',conf:'none',ok:'none',srch:'find'};
+for(const k in XP){PG[k]='pX_'+k;BARF[k]=XP[k].bar}
+BARF.conf='back';
+function nav(to,kind){
+  if(to===page)return;
+  const from=page,back=stack.includes(to);kind=back?(navKind[from]||'push'):(kind||'push');navKind[to]=kind;
+  if(back)stack.length=stack.indexOf(to)+1;else stack.push(to);
+  const A=$(PG[from]),B=$(PG[to]),top=back?A:B,under=back?B:A;
+  page=to;$('q').blur();go(BARF[to]);barSet(to);
+  B.classList.remove('off');top.style.zIndex=2;under.style.zIndex=1;
+  const ph=$('phone').getBoundingClientRect(),w=$('who').getBoundingClientRect();
+  const src={l:w.left-ph.left-10,t:w.top-ph.top-10,r:ph.right-w.right-10,b:ph.bottom-w.bottom-10};
+  under.style.transformOrigin=`${src.l+w.width/2}px ${src.t+w.height/2}px`;
+  const t0=performance.now();cancelAnimationFrame(navRaf);
+  const step=now=>{
+    const p=reduce?1:cl((now-t0)/dur),e0=ease(p),e=back?1-e0:e0; // e: 1 = top page fully shown
+    {const T=top.id==='pBtc',U=under.id==='pBtc';bx=kind==='push'&&(T||U)?{x:(T?1-e:-.3*e)*top.offsetWidth,o:T?1:1-e}:{x:0,o:1}}
+    renderTop(from,to,e0);
+    const dim=under.querySelector('.dim');
+    if(kind==='fade'){ // search: the page fades in while the bar turns into the field and the keyboard rises
+      top.style.opacity=f(e);if(p<1){navRaf=requestAnimationFrame(step);return}
+    }else if(kind==='reveal'){ // Wallet switch: the home page slides down and away, uncovering Manage Wallet behind it
+      const cover=back?B:A,bare=back?A:B,ef=back?1-e0:e0;
+      cover.style.zIndex=3;bare.style.zIndex=1;cover.style.transform=`translateY(${f(ef*100)}%)`;cover.style.borderRadius=f(34*Math.min(1,ef*4))+'px';cover.style.boxShadow=`0 -20px 50px rgba(0,0,0,${f(.55*Math.min(1,ef*3))})`;
+      bare.style.transformOrigin='50% 0';bare.style.transform=`scale(${f(.94+.06*ef)})`;bare.querySelector('.dim').style.opacity=f(.5*(1-ef));
+      if(p<1){navRaf=requestAnimationFrame(step);return}
+    }else if(kind==='push'){
+      top.style.transform=`translateX(${f((1-e)*100)}%)`;top.style.boxShadow=`-24px 0 40px rgba(0,0,0,${f(.5*e)})`;
+      under.style.transform=`translateX(${f(-30*e)}%)`;
+    }else{
+      const k=1-e;
+      top.style.clipPath=`inset(${f(src.t*k)}px ${f(src.r*k)}px ${f(src.b*k)}px ${f(src.l*k)}px round ${f(23+11*e)}px)`;
+      top.querySelector('.scroll').style.opacity=f(cl((e-.15)/.5));
+      under.style.transform=`scale(${f(1-.06*e)})`;
+    }
+    dim.style.opacity=f(.45*e);
+    if(p<1){navRaf=requestAnimationFrame(step);return}
+    navRaf=0;renderTop(page,page,1);
+    for(const id of Object.values(PG)){const el=$(id);el.classList.toggle('off',id!==PG[page]);el.style.transform=el.style.clipPath=el.style.boxShadow=el.style.zIndex=el.style.borderRadius=el.style.transformOrigin=el.style.opacity='';el.querySelector('.dim').style.opacity=0;el.querySelector('.scroll').style.opacity=''}
+  };
+  navRaf=requestAnimationFrame(step);
+}
+// ======== Bar actions on the BTC page ========
+{const b3=$('icons3').querySelectorAll('button');
+ b3[0].addEventListener('click',()=>nav('sto','push'));b3[2].addEventListener('click',()=>nav('swap','push'));
+ b3[1].addEventListener('click',()=>openSheet(b3[1]));}
+$('cback').addEventListener('click',()=>nav('btc'));
+
+// ======== Slide to confirm ========
+// Knob is flat at rest and turns into clear glass while held (like iOS slider
+// knobs). It stretches in the drag direction, the label fades as it passes,
+// letting go early springs it back with a bounce, and reaching the end fills
+// the track and morphs it into the Success circle.
+{const sl=$('slide'),kn=$('knob'),lab=$('slab'),fill=$('sfill');
+ let x=0,v=0,drag=false,sx=0,ox=0,lastX=0,raf2=0,done=false;
+ const max=()=>sl.clientWidth-kn.offsetWidth-8;
+ const draw=(st=0)=>{const p=cl(x/max());kn.style.transform=`translateX(${f(x)}px) scale(${f(1+.08*(drag?1:0)+Math.min(.12,Math.abs(st)*.004))},${f(1+.08*(drag?1:0)-Math.min(.06,Math.abs(st)*.002))})`;
+   lab.style.opacity=f(cl(1-p*1.7));kn.setAttribute('aria-valuenow',Math.round(p*100))};
+ const spring=()=>{v+=(0-x)*.16;v*=.72;x+=v;draw(v);if(Math.abs(x)>.3||Math.abs(v)>.3)raf2=requestAnimationFrame(spring);else{x=0;draw();kn.classList.remove('live')}};
+ const finish=()=>{done=true;x=max();draw();kn.classList.remove('live');
+   fill.style.transition='opacity .22s';fill.style.opacity=1;lab.style.opacity=0;setTimeout(()=>toSuccess(sl),240)};
+ kn.addEventListener('pointerdown',e=>{if(done)return;cancelAnimationFrame(raf2);drag=true;sx=e.clientX;ox=x;lastX=e.clientX;kn.setPointerCapture(e.pointerId);kn.classList.add('live');draw()});
+ kn.addEventListener('pointermove',e=>{if(!drag)return;x=Math.max(0,Math.min(max(),ox+e.clientX-sx));draw(e.clientX-lastX);lastX=e.clientX});
+ const up=()=>{if(!drag)return;drag=false;if(x>=max()*.9)finish();else{v=0;raf2=requestAnimationFrame(spring)}};
+ kn.addEventListener('pointerup',up);kn.addEventListener('pointercancel',up);
+ kn.addEventListener('keydown',e=>{if(done)return;if(e.key==='ArrowRight'||e.key==='Enter'){x=max();finish()}});
+ window.resetSlide=()=>{done=false;x=0;v=0;draw();fill.style.transition='';fill.style.opacity=0;lab.style.opacity=1}}
+
+// Track -> Success circle: a blue shape grows from the track into the circle,
+// the confirmation page fades away under it. The circle then shows a spinner
+// ("Processing") while the transaction is sent; only after that the check draws,
+// confetti pops, the title turns to "Success" and the timer button appears.
+// PROC = how long the demo pretends to send; in the app it ends when the call returns.
+const PROC=1800,OKTXT=[['Processing','Your transaction is on its way'],['Success','Your transaction has been submitted and it might take a few minutes to confirm on the network.']];
+const okText=i=>{$('okt').textContent=OKTXT[i][0];$('okp').textContent=OKTXT[i][1]};
+function toSuccess(sl){
+  const ph=$('phone').getBoundingClientRect(),r=sl.getBoundingClientRect(),m=$('morph'),A=$('pConf'),B=$('pOk'),okc=$('okc');
+  go('none');okc.classList.remove('done');okc.style.visibility='hidden';okc.classList.add('proc');B.classList.add('proc');okText(0);
+  B.classList.remove('off');B.style.opacity=0;B.style.zIndex=3;
+  const c=okc.getBoundingClientRect();
+  const from={x:r.left-ph.left-10,y:r.top-ph.top-10,w:r.width,h:r.height,rad:r.height/2},to={x:c.left-ph.left-10,y:c.top-ph.top-10,w:c.width,h:c.height,rad:c.width/2};
+  m.style.display='block';const t0=performance.now(),D=reduce?1:720;
+  const st=now=>{const p=cl((now-t0)/D),e=p<1?1+2.4*(p-1)**3+1.4*(p-1)**2:1; // springy overshoot
+    const L=k=>lerp(from[k],to[k],e);m.style.left=f(L('x'))+'px';m.style.top=f(L('y'))+'px';m.style.width=f(Math.max(10,L('w')))+'px';m.style.height=f(Math.max(10,L('h')))+'px';m.style.borderRadius=f(Math.max(0,L('rad')))+'px';
+    B.style.opacity=f(cl(p*1.6));
+    renderTop('conf','ok',p);
+    if(p<1){requestAnimationFrame(st);return}
+    m.style.display='none';okc.style.visibility='';
+    A.classList.add('off');B.style.opacity='';B.style.zIndex='';page='ok';stack.push('ok');navKind.ok='push';
+    setTimeout(()=>{B.classList.add('sw'); // processing finished: swap the words, then check + confetti + timer
+      setTimeout(()=>{if(S.fail){S.fail=false;$('pfail').textContent='Next send fails: off';B.classList.remove('sw','proc');okc.classList.remove('proc');B.classList.add('failed');$('okt').textContent='Transaction failed';$('okp').textContent='Your transaction was unable to process.';return}
+        okText(1);B.classList.remove('sw','proc');okc.classList.remove('proc');okc.classList.add('done');startTimer()},reduce?0:180)},reduce?300:PROC)};
+  requestAnimationFrame(st);
+}
+// confetti pieces
+$('okc').insertAdjacentHTML('beforeend',[['#e5484d',-60,-95,30],['#30a46c',15,-105,0],['#3e63dd',80,-70,40],['#f5b70a',110,-10,20],['#e5484d',95,70,60],['#3e63dd',30,115,-30],['#30a46c',-70,105,15],['#f5b70a',-105,30,0],['#3e63dd',-110,-30,-20],['#30a46c',-95,-75,45]].map(([c,x,y,r],i)=>`<i class="cf" style="background:${c};--x:${x}px;--y:${y}px;--r:${r}deg;animation-delay:${i*25}ms"></i>`).join(''));
+
+// ======== Self-filling timer button ========
+// Glass capsule fills with liquid from left to right. Tap to pause (it drains
+// back); tap again to resume. When full it brightens, bounces, then grows
+// into the next screen.
+let tRaf=0,tP=0,tRun=false;const TDUR=4000;
+function startTimer(){tP=0;tRun=true;tick.last=performance.now();cancelAnimationFrame(tRaf);tRaf=requestAnimationFrame(tick)}
+function tick(now){const dt=now-tick.last;tick.last=now;
+  tP=cl(tP+(tRun?dt/TDUR:-dt/600));$('tfill').style.width=f(tP*100+(tP>0?2:0))+'%';
+  $('tlab').textContent=tRun?`View details · ${Math.ceil((1-tP)*TDUR/1000)}s`:'Paused · tap to continue';
+  if(tP>=1&&tRun){tRun=false;timerDone();return}
+  tRaf=requestAnimationFrame(tick)}
+$('tbtn').addEventListener('click',()=>{if(page!=='ok'||$('pOk').classList.contains('proc'))return;tRun=!tRun;tick.last=performance.now();cancelAnimationFrame(tRaf);tRaf=requestAnimationFrame(tick)});
+function timerDone(){
+  const b=$('tbtn');b.animate([{transform:'scale(1)',filter:'brightness(1)'},{transform:'scale(1.06)',filter:'brightness(1.35)'},{transform:'scale(.98)',filter:'brightness(1.2)'},{transform:'scale(1)',filter:'brightness(1.1)'}],{duration:reduce?1:420,easing:'ease-out'});
+  setTimeout(()=>{ // button grows into the next screen: the transaction details (Figma: "View details")
+    const ph=$('phone').getBoundingClientRect(),r=b.getBoundingClientRect(),m=$('morph'),H2=$('pHome');
+    const from={x:r.left-ph.left-10,y:r.top-ph.top-10,w:r.width,h:r.height,rad:28},to={x:0,y:0,w:ph.width-20,h:ph.height-20,rad:34};
+    m.style.background='#3d3df5';m.style.display='block';m.style.opacity=1;const t0=performance.now(),D=reduce?1:650;
+    const st=now=>{const p=cl((now-t0)/D),e=ease(p),L=k=>lerp(from[k],to[k],e);
+      m.style.left=f(L('x'))+'px';m.style.top=f(L('y'))+'px';m.style.width=f(L('w'))+'px';m.style.height=f(L('h'))+'px';m.style.borderRadius=f(L('rad'))+'px';
+      m.style.background=`color-mix(in srgb,#3d3df5 ${f(100-e*100)}%,#0d0d1e)`;
+      renderTop('ok','txd',e);
+      if(p<1){requestAnimationFrame(st);return}
+      for(const id of Object.values(PG))$(id).classList.toggle('off',id!=='pX_txd');
+      stack.length=1;stack.push('txd');navKind.txd='push';page='txd';go('share');barSet('txd');resetSlide();$('tfill').style.width='0';
+      m.animate([{opacity:1},{opacity:0}],{duration:reduce?1:260}).onfinish=()=>{m.style.display='none';m.style.background='#3d3df5'}};
+    requestAnimationFrame(st)},reduce?0:380)}
+
+// ======== Drawer (bottom sheet) ========
+// General drawer: slides up from the bottom edge with a soft spring, whatever
+// opened it. Partly open it floats inset as glass,
+// its bottom corners following the phone's curve. Dragged to full height it
+// turns opaque and anchors to the screen edges. Drag down (or tap outside) to close.
+{const sh=$('sheet'),bg=$('sbg'),sc=$('sscrim');let bs=.62,hFrac=0,openP=0,src=null,dragS=false,sy=0,sh0=0,vel=0,ly=0,sraf=0,target=.62;
+ const PH=()=>$('phone').clientHeight;
+ const draw=()=>{const P=PH(),Wd=$('phone').clientWidth,full=cl((hFrac-bs)/(.94-bs+1e-6)); // 0 partial, 1 full
+   const inset=8*(1-full),h=hFrac*P,rb=lerp(36,0,full),rt=lerp(36,30,full);
+   let x=inset,y=P-inset-h,w=Wd-2*inset,hh=h,rad=`${f(rt)}px ${f(rt)}px ${f(rb)}px ${f(rb)}px`;
+   if(openP<1)y=lerp(P+12,y,openP); // general drawer: slides up from the bottom edge, slides back down to close
+   sh.style.left=f(x)+'px';sh.style.top=f(y)+'px';sh.style.width=f(w)+'px';sh.style.height=f(hh)+'px';sh.style.borderRadius=rad;
+   bg.style.background=`rgba(${f(lerp(34,16,full))},${f(lerp(34,16,full))},${f(lerp(56,32,full))},${f(lerp(.55,1,full))})`;
+   $('sin').style.opacity='';$('sin').style.filter='';
+   sc.style.opacity=f(.45*Math.min(openP,1))};
+ const anim=(to,done)=>{cancelAnimationFrame(sraf);const a0=openP,t0=performance.now(),D=reduce?1:560;
+   const st=now=>{const p=cl((now-t0)/D),e=to?1+2*(p-1)**3+1*(p-1)**2:1-ease(p); // open: slight overshoot
+     openP=to?lerp(a0,1,e):a0*e;draw();if(p<1)sraf=requestAnimationFrame(st);else{openP=to;draw();done&&done()}};sraf=requestAnimationFrame(st)};
+ window.openSheet=html=>{$('sin').innerHTML=typeof html==='string'?html:RX0;sh.style.display='block';sc.style.display='block';
+   bs=typeof html==='string'?Math.min(.94,($('sin').scrollHeight+38)/PH()):.62;hFrac=bs;openP=0;go('none');anim(1);$('grab').focus?.()};
+ window.closeSheet=()=>close();
+ const close=()=>{anim(0,()=>{sh.style.display='none';sc.style.display='none';go(BARF[page]||'detail')})};
+ sc.addEventListener('click',close);
+ const snap=()=>{const tgt=vel>1.2?bs:vel<-1.2?.94:(hFrac>(bs+.94)/2?.94:bs);if(hFrac<bs*.72||vel>2.2){close();return}
+   cancelAnimationFrame(sraf);let v=0;const st=()=>{v+=(tgt-hFrac)*.18;v*=.7;hFrac+=v;draw();if(Math.abs(tgt-hFrac)>.001||Math.abs(v)>.001)sraf=requestAnimationFrame(st);else{hFrac=tgt;draw()}};sraf=requestAnimationFrame(st)};
+ $('grab').addEventListener('pointerdown',e=>{dragS=true;sy=e.clientY;ly=e.clientY;sh0=hFrac;vel=0;$('grab').setPointerCapture(e.pointerId)});
+ $('grab').addEventListener('pointermove',e=>{if(!dragS)return;const P=PH();let nf=sh0+(sy-e.clientY)/P;if(nf>.94)nf=.94+(nf-.94)*.25;hFrac=Math.max(.2,nf);vel=(e.clientY-ly)/4;ly=e.clientY;draw()});
+ const upS=()=>{if(!dragS)return;dragS=false;snap()};
+ $('grab').addEventListener('pointerup',upS);$('grab').addEventListener('pointercancel',upS);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sh.style.display==='block')close()});}
+// ======== Persistent top glass ========
+// The header controls live above the pages, like the bottom bar, so they never
+// slide away with a page. Each page names what sits left and right; on a page
+// change the shapes stretch or shrink between layouts and the icons crossfade.
+// A slot with nothing in it on the next page shrinks into a drop and vanishes.
+// Glass strength follows each page's scroll: flat at the top, glass once
+// content runs under it. On home only the avatar turns into a glass circle;
+// the name beside it stays flat and fades out.
+const gs={home:0,btc:0,mgr:0,conf:0,ok:0,srch:0};let nameW=0;
+// BTC: the star sits beside the coin row at the top, scrolls up with it, then
+// docks in the header and turns to glass (Ly = its vertical offset).
+const TH=H; // top glass uses the same 51px height as the bottom bar
+let starY0=0,btcY=0,btO=null,bx={x:0,o:1}; // bx: where the BTC page is mid-transition, so its star moves with it
+// BTC title: measured once (where the row's title sits compared with the docked spot), then driven by scroll.
+function btcTitle(){const pg=$('pBtc'),sc=pg.querySelector('.scroll'),set=(k,v)=>pg.style.setProperty(k,v);
+  if(!btO){const off=pg.classList.contains('off');if(off)pg.classList.remove('off');const ph=$('phone');ph.style.setProperty('--mini','0');
+    set('--d','0');set('--tx','0px');set('--ty','0px');
+    const a=pg.querySelector('.ttl2').getBoundingClientRect(),b=$('coin').children[1].getBoundingClientRect(),s=pg.offsetWidth/(pg.getBoundingClientRect().width||pg.offsetWidth);
+    btO={x:(b.left-a.left)*s,y:(b.top-a.top)*s+sc.scrollTop};if(off)pg.classList.add('off');ph.style.setProperty('--mini',f(mini))}
+  const y=sc.scrollTop,d0=cl((y-Math.max(0,btO.y-48))/48),d=d0*d0*(3-2*d0);
+  set('--d',f(d));set('--tx',f(btO.x*(1-d))+'px');set('--ty',f(Math.max(0,btO.y-y))+'px')}
+addEventListener('resize',()=>{btO=null;btcTitle()});
+const TB=(pg,g)=>({home:{L:lerp(nameW,TH,g),G:TH,R:TH},btc:{L:0,R:0},mgr:{L:0,R:98},conf:{L:0,R:0},ok:{L:0,R:0},srch:{L:0,R:TH}})[pg]||{L:0,R:RW[pg]||0}; // no back at the top: it lives in the bar
+function renderTop(a,b,e){
+  if(!nameW)nameW=$('who').scrollWidth;
+  if(!starY0&&(a==='btc'||b==='btc')){const c=$('coin'),wasOff=$('pBtc').classList.contains('off');if(wasOff)$('pBtc').classList.remove('off');starY0=c.offsetTop-56+(c.offsetHeight-TH)/2;if(wasOff&&page!=='btc'&&a!=='btc'&&b!=='btc')$('pBtc').classList.add('off')}
+  if(a==='btc'||b==='btc')btcTitle();
+  // The star belongs to the BTC page: it slides in and out with the page (it
+  // never morphs out of the avatar or the back button).
+  {const S=$('tS'),on=a==='btc'||b==='btc';S.style.display=on?'':'none';
+   if(on){S.style.top=f(Math.max(0,starY0-btcY))+'px';S.style.setProperty('--tg',f(gs.btc));S.style.transform=`translateX(${f(bx.x)}px)`;S.style.opacity=f(bx.o)}}
+  const A=TB(a,gs[a]),B=TB(b,gs[b]);
+  $('tnm').style.opacity=f(cl(1-(b==='home'?gs.home:a==='home'?lerp(gs.home,1,e):1)*2.5));
+  for(const k of ['L','R']){const el=$('t'+k),w=lerp(A[k],B[k],e),h=Math.min(TH,w);
+    el.style.width=f(w)+'px';el.style.height=f(h)+'px';el.style.top=f((TH-h)/2+(k==='L'?lerp(A.Ly||0,B.Ly||0,e):0))+'px';el.style.borderRadius=f(h/2)+'px';el.style.display=w<1?'none':'';
+    if(k==='L')el.style.setProperty('--gw',f(Math.min(w,lerp(A.G||A.L,B.G||B.L,e)))+'px'); // home: glass is only the avatar circle; the name stays flat and fades
+    el.style.setProperty('--tg',f(lerp(A[k]?gs[a]:0,B[k]?gs[b]:0,e)));
+    for(const c of el.children){const p=c.dataset.p;let v=0;
+      if(a===b)v=p===a?1:0;else v=(p===a?cl(1-e*2.5):0)+(p===b?cl((e-.4)/.6):0);
+      c.style.opacity=f(v);c.style.pointerEvents=v>.95?'auto':'none';c.style.transform=`translateY(${f((1-Math.min(1,h/TH))*0)}px)`}}
+}
+// Header: flat at the top of the page; as content scrolls under it, the
+// controls lift into glass and the top edge fades the content (scroll edge effect).
+document.querySelectorAll('.page').forEach(pg=>{const sc=pg.querySelector('.scroll');
+  sc.addEventListener('scroll',()=>{const g=cl(sc.scrollTop/40);pg.style.setProperty('--g',f(g));pg.style.setProperty('--t',f(cl((sc.scrollTop-30)/20))); // glass first, small title once the large title has gone under
+    const key=Object.keys(PG).find(k=>PG[k]===pg.id);gs[key]=g;
+    if(key==='btc'){btcY=sc.scrollTop;gs.btc=cl((btcY-starY0+Math.min(16,starY0))/24);pg.style.setProperty('--g',f(gs.btc));btcTitle()} // glass only once docked
+    if(key===page&&!navRaf)renderTop(page,page,1)},{passive:true})});
+document.querySelectorAll('.cpa').forEach(b=>b.addEventListener('click',async()=>{let ok=true;try{await navigator.clipboard.writeText(b.dataset.a)}catch(e){ok=false}
+  const el=$('toast');el.textContent=ok?'Address copied':'Copy blocked here: '+b.dataset.a.slice(0,10)+'…';el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),1400)}));
+renderTop('home','home',1);
+$('more').addEventListener('click',()=>{go('menu');setTimeout(()=>$('menu').querySelector('button').focus({preventScroll:true}),dur)});
+$('scrim').addEventListener('click',()=>go('detail'));
+// Menu item: highlight flashes, then the menu shrinks back into the more button
+// and the 1+3+1 bar fades back in around it.
+$('menu').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||Bn!=='menu')return;b.classList.add('sel');setTimeout(()=>{b.classList.remove('sel');const el=$('toast');el.textContent=b.textContent;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),1200);go('detail')},160)});
+// Pressed icon turns violet, then eases back to white on release.
+document.querySelectorAll('.ib').forEach(b=>{
+  b.addEventListener('pointerdown',()=>b.classList.add('on'));
+  for(const ev of ['pointerup','pointerleave','pointercancel'])b.addEventListener(ev,()=>b.classList.remove('on'));
+});
+// Press feedback on each glass shape.
+const PR=2.5,press=[0,0,0],pt=[0,0,0];let praf=0;
+const pv=[0,0,0];
+// Spring, not easing: release overshoots below rest, so the button bounces.
+const ptick=()=>{let moving=false;for(let k=0;k<3;k++){pv[k]+=(pt[k]-press[k])*.22;pv[k]*=.68;press[k]+=pv[k];if(Math.abs(pt[k]-press[k])>.003||Math.abs(pv[k])>.003)moving=true;else{press[k]=pt[k];pv[k]=0}}render();praf=moving?requestAnimationFrame(ptick):0};
+['ls','ms','rs'].forEach((id,k)=>{const el=$(id);
+  el.addEventListener('pointerdown',()=>{pt[k]=1;el.classList.add('down');if(!praf)praf=requestAnimationFrame(ptick)});
+  for(const ev of ['pointerup','pointerleave','pointercancel'])el.addEventListener(ev,()=>{pt[k]=0;el.classList.remove('down');if(!praf)praf=requestAnimationFrame(ptick)});
+});
+// Minimize on scroll down, expand on scroll up or tap (Safari / tabBarMinimizeBehavior).
+document.querySelectorAll('.scroll').forEach(sc=>{let lastY=0;
+  sc.addEventListener('scroll',()=>{const y=sc.scrollTop,dy=y-lastY;lastY=y;if(Bn!=='base'&&Bn!=='detail'&&Bn!=='wallet'&&Bn!=='back'&&Bn!=='share'||page==='conf')return;
+    if(dy>6&&y>40)setMini(true);else if(dy<-6||y<=40)setMini(false)},{passive:true})});
+// Tapping a shrunk bar doesn't swallow the tap: it grows back and the button's
+// own action (morph, menu, search) runs in the same motion.
+// The bar grows under the finger, so the button can slide out from under it
+// before release and the browser then drops the click. Remember the button that
+// was pressed and run it anyway if the click lands somewhere else.
+let mBtn=null,mXY=[0,0];
+// Touching the shrunk header grows both back too.
+for(const el of [$('bar'),$('tb'),...document.querySelectorAll('.hdr')])
+  el.addEventListener('pointerdown',e=>{mBtn=mini>.05?e.target.closest('button'):null;mXY=[e.clientX,e.clientY];setMini(false)});
+addEventListener('pointercancel',()=>{mBtn=null});
+document.addEventListener('click',e=>{const b=mBtn;mBtn=null;
+  if(b&&!b.contains(e.target)&&Math.hypot(e.clientX-mXY[0],e.clientY-mXY[1])<12){e.stopPropagation();e.preventDefault();b.click()}},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&Bn==='menu')go('detail')});
+$('acc').addEventListener('click',()=>{if(XP[page]&&XP[page].acc)XP[page].acc();else go('wallet')});
+$('pb').addEventListener('click',()=>{$('q').blur();page!=='home'?nav('home'):go('base')});
+$('pw').addEventListener('click',()=>page==='home'?nav('mgr','reveal'):go('wallet'));
+$('ps').addEventListener('click',()=>go('share'));
+let toastT=0;
+$('cta').addEventListener('click',()=>{if(XP[page]&&Bn!=='menu'){const x=XP[page];if(ctaDim){toast(page==='del'?'Tick every box and type DELETE':'Fill in the form first');return}x.cta&&x.cta();return}const el=$('toast');el.textContent=(Bn==='share'?'Share':'Add Wallet')+' tapped';el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),1200)});
+$('dur').addEventListener('input',e=>{dur=+e.target.value;$('durv').textContent=dur+' ms'});
+$('bl').addEventListener('input',e=>{blend=+e.target.value;$('blv').textContent=blend+' px';render()});
+$('slow').addEventListener('click',()=>{dur=dur>=2500?550:2500;$('dur').value=dur;$('durv').textContent=dur+' ms';$('slow').textContent=dur>=2500?'Normal speed':'Slow motion'});
+// ======== Figma flows: wiring ========
+for(const k in XP)gs[k]=0;
+// Focus or scrollIntoView can scroll an overflow:hidden box; that pulled the hidden keyboard into view. Snap the phone and pages back.
+for(const el of [$('phone'),...document.querySelectorAll('.page')])el.addEventListener('scroll',()=>{el.scrollTop=0;el.scrollLeft=0});
+// Header action widths (measured once; the slot stretches to fit them)
+const RW={};{const t=$('tR'),d=t.style.display;t.style.display='';for(const sp of t.querySelectorAll('.ra'))RW[sp.dataset.p]=sp.scrollWidth;t.style.display=d}
+// Main-button label, colour and dimmed state follow the page
+function barSet(k,enter=true){const x=XP[k]||{};ctaCol=x.col||'#3d3df5';
+  if(BARF[k]==='wallet')$('lw').textContent=typeof x.cl==='function'?x.cl():(x.cl||'Add Wallet');
+  if(BARF[k]==='share'){$('acc').textContent=x.al||'Accelerate';$('lsh').textContent=x.sl||'Share'}
+  ctaDim=!!(x.ready&&!x.ready());enter&&x.enter&&x.enter();render()}
+const refreshCta=()=>{if(XP[page])barSet(page,false)};
+const sheet=(n,ctx)=>{sheet.ctx=ctx;openSheet(SH[n]())};
+const pk=(items,cur)=>items.map(v=>`<div class="pick${v===cur?' on':''}" data-act="pk" data-v="${v}">${v}</div>`).join('');
+const btns=(a,b,act)=>`<div class="sbtns"><button class="sec2" data-act="shClose">${a}</button><button data-act="${act}">${b}</button></div>`;
+const SH={
+  fee:()=>`<h4>Custom network fee</h4><div class="fl">Speed</div><div class="seg">${['Slow','Normal','Fast','Custom'].map((s,i)=>`<button class="${i==1?'on':''}" data-act="seg">${s}</button>`).join('')}</div><p class="hint">Est. Time ≈ 60 Seconds</p><div class="fl">Estimated Transaction Fee</div><b style="font:600 15px Poppins">0.00049274765864 ETH</b><div class="sbtns"><button data-act="shSave">Save</button></div>`,
+  accel:()=>`<h4>${IC.rocket.replace('<svg','<svg width="30" height="30" style="display:block;margin:0 auto 6px;color:#e4f25a"')}Accelerate</h4><p class="c">Accelerating transaction will incur higher network fee</p><div class="card"><small>Before</small><div class="ln">${ti('ETH','s')}ETH<span style="margin-left:auto">0.00049274765864</span></div></div><div style="text-align:center;color:#e4f25a">&#8964;</div><div class="card"><small>After <span class="cr">+333.3%</span></small><div class="ln">${ti('ETH','s')}ETH<span style="margin-left:auto">0.00084756363929</span></div></div>${btns('Cancel','Accelerate','accelGo')}`,
+  prov:()=>`<h4 style="text-align:left">Go to provider’s website</h4><p class="hint">You may be asked to enter your wallet address on the provider's website to receive your funds.</p><div class="fl">Select address to copy and proceed</div>${['#0 Ex9702…efnjNYV','#1 Ex9702…efnjNYV'].map(a=>`<div class="li box" data-act="provGo">${ti('USDT','s')}<div><div class="nm">USDT</div><small>${a}</small></div><span style="margin-left:auto">${IC.chev.replace('<svg','<svg width="18" height="18"')}</span></div>`).join('')}`,
+  lang:()=>`<h4>Language</h4>`+pk(['English','简体中文','繁體中文','日本語','Русский','Deutsch','Español','한국어'],sheet.ctx.querySelector('.dv').textContent),
+  tz:()=>`<h4>Time Zone</h4>`+pk(['Use device settings','UTC-12 International Date Line West','UTC-11 Midway, Niue, Pago Pago','UTC-10 Honolulu, Hawaii','UTC-9 Alaskan Standard Time','UTC-8 Pacific Standard Time','UTC+8 Singapore, Kuala Lumpur'],sheet.ctx.querySelector('.dv').textContent),
+  net:()=>`<h4>Network</h4>`+pk(['Ethereum','BNB Smart Chain','Tron','XRP','Polygon','Bitcoin'],sheet.ctx.querySelector('.dv').textContent),
+  deriv:()=>`<h4>Enable Custom Derivation Path?</h4><p class="c">Address derivation path will be shown below token's receive QR page, and you will be able to customize it when adding crypto.</p>${btns('Cancel','Enable','tgOn')}`,
+  testnet:()=>`<h4>Enable Testnet?</h4><p class="c">Testnet option will be available when you create wallet. Please refrain from transferring funds on mainnet to a testnet address.</p>${btns('Cancel','Enable','tgOn')}`,
+  gas:()=>`<h4>Enable Custom Gas Fee</h4><p class="c">Once enabled, you will be able to customize via Speed when sending crypto to others.</p>${btns('Cancel','Enable','tgOn')}`,
+  dis2fa:()=>`<h4><span style="display:block;font-size:30px;color:#f5b70a">&#9888;</span>Disable Two-Factor Authentication?</h4><p class="c">Once disabled, you will be unable to use 2FA to protect your account.</p><label class="in"><input type="password" placeholder="Enter password"></label>${btns('Cancel','Yes, Disable','tgOff')}`,
+};
+function done2fa(){const t=$('pX_set').querySelector('[data-k="2fa"]');t.setAttribute('aria-pressed','true');$('permRow').style.display='';toast('Two-Factor authentication enabled');nav('set')}
+// Swap: quotes load first ("Getting Quote…" dims the button), then providers or the swap details
+function quote(){SW.loading=true;$('swQ').innerHTML='<div class="gh">Providers available</div><div class="skel" style="width:40%"></div><div class="skel"></div><div class="skel" style="width:70%"></div>';refreshCta();clearTimeout(quote.t);
+  quote.t=setTimeout(()=>{SW.loading=false;$('swQ').innerHTML=SW.tab?kv('Rate','1 USDT = 0.001 BNB')+kv('Network fee','0.000032 BNB','$0.12')+kv('Slippage','2% ✎')+kv('Min. receivable','0.000032 BNB','$0.12'):'<div class="gh">Providers available</div>'+provs.map(([n,b],i)=>`<div class="prov${i?'':' on'}" data-act="prov">${ti(['ETH','USDT','POL'][i],'s')}<div>3,200.15 USDT ${i?`<span class="cr" style="font-size:12px">${b}</span>`:`<span class="badge">${b}</span>`}<small>${n}</small></div></div>`).join('');refreshCta()},reduce?0:900)}
+XP.swap.enter=()=>{if(!quote.t)quote()};
+XP.amt.enter=()=>{$('amtTo').textContent=S.to};
+XP.pat.enter=()=>{patSet(0)};
+// Unlock pattern: 3x3 dots, draw by dragging, at least 5 points, then draw it again to confirm
+let patFirst=null;
+function patSet(step){patFirst=step?patFirst:null;$('pX_pat').querySelector('.mw').textContent=step?'Confirm Pattern':'Setup 2FA - Unlock Pattern';$('patSub').textContent=step?'Re-draw the earlier pattern':'Draw a pattern using at least 5 connected points';$('patErr').style.visibility='hidden';drawDots([])}
+function drawDots(seq){const b=$('dots9'),P=i=>[30+100*(i%3),30+100*Math.floor(i/3)];
+  b.innerHTML=`<svg viewBox="0 0 260 260"><polyline fill="none" stroke="#e4f25a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${seq.map(i=>P(i).join(',')).join(' ')}"/></svg>`+Array.from({length:9},(_,i)=>`<i class="${seq.includes(i)?'on':''}" style="left:${P(i)[0]}px;top:${P(i)[1]}px"></i>`).join('')}
+{let seq=null;const b=$('dots9'),hit=e=>{const r=b.getBoundingClientRect(),s=260/r.width,x=(e.clientX-r.left)*s,y=(e.clientY-r.top)*s;for(let i=0;i<9;i++){const px=30+100*(i%3),py=30+100*Math.floor(i/3);if(Math.hypot(x-px,y-py)<34&&!seq.includes(i)){seq.push(i);drawDots(seq)}}};
+ b.addEventListener('pointerdown',e=>{seq=[];b.setPointerCapture(e.pointerId);$('patErr').style.visibility='hidden';hit(e)});
+ b.addEventListener('pointermove',e=>{if(seq)hit(e)});
+ const up=()=>{if(!seq)return;const s=seq;seq=null;if(s.length<5){$('patErr').textContent='Min 5 connecting points';$('patErr').style.visibility='';return}
+   if(!patFirst){patFirst=s.join();setTimeout(()=>patSet(1),350);return}
+   if(patFirst===s.join())done2fa();else{$('patErr').textContent='Pattern does not match';$('patErr').style.visibility='';setTimeout(()=>drawDots([]),500)}};
+ b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up)}
+// Every tap on the new pages and sheets goes through here
+const ACT={
+  sendTok:el=>{S.tok=el.dataset.n;nav('sto')},pickTo:el=>{S.to=el.dataset.n;nav('amt')},pasteTo:()=>{$('toAddr').value='0xc73f…3c34c6';refreshCta()},addrBook:()=>nav('addr'),newTx:()=>nav('sfrom'),
+  rcvTok:el=>{$('rcvT').textContent='Receive '+el.dataset.n;$('rcvW').textContent=el.dataset.n;nav('rcv')},
+  pick_from:()=>{SW.side='from';$('tpT').textContent='From';nav('tpick')},pick_to:()=>{SW.side='to';$('tpT').textContent='To';nav('tpick')},
+  swTok:el=>{SW[SW.side]=el.dataset.n;swChips();nav('swap')},flip:()=>{[SW.from,SW.to]=[SW.to,SW.from];swChips();quote()},
+  prov:el=>{for(const p of el.parentNode.querySelectorAll('.prov'))p.classList.toggle('on',p===el)},provGo:()=>{closeSheet();toast('Opening provider website…')},
+  openInt:()=>nav('int'),expand:el=>{const c=el.previousElementSibling;c.classList.toggle('open');el.textContent=c.classList.contains('open')?'Collapse -':'Expand +'},
+  reg:()=>nav('reg'),tokset:()=>nav('tokset'),perm:()=>nav('perm'),cwc:()=>nav('cwc'),dev:()=>nav('dev'),about:()=>nav('about'),del:()=>nav('del'),dbg:()=>nav('dbg'),
+  tokd:()=>nav('tokd'),imp:()=>nav('imp'),addaddr:()=>{$('aaT').textContent='Add Address';$('aaN').value=$('aaA').value='';nav('addaddr')},
+  editAddr:el=>{$('aaT').textContent='Edit Address';$('aaN').value=el.dataset.n;$('aaA').value='0x47c6a1e99b0c3d4f5e8d72f1';nav('addaddr')},rmAddr:()=>{toast('Address removed');nav('addr')},
+  gauth:()=>nav('gauth'),pwd2:()=>nav('pwd2'),pat:()=>nav('pat'),
+  lang:el=>sheet('lang',el),tz:el=>sheet('tz',el),net:el=>sheet('net',el),pk:el=>{sheet.ctx.querySelector('.dv').textContent=el.dataset.v;closeSheet()},
+  fee:()=>sheet('fee'),seg:el=>{for(const b of el.parentNode.children)b.classList.toggle('on',b===el)},shSave:()=>{closeSheet();toast('Network fee updated')},shClose:()=>closeSheet(),
+  accelGo:()=>{closeSheet();$('txStat').textContent='Accelerated';toast('Transaction accelerated')},
+  tgOn:()=>{sheet.ctx.setAttribute('aria-pressed','true');closeSheet()},tgOff:()=>{sheet.ctx.setAttribute('aria-pressed','false');if(sheet.ctx.dataset.k==='2fa')$('permRow').style.display='none';closeSheet()},
+  peek:el=>{const i=el.parentNode.querySelector('input');i.type=i.type==='password'?'text':'password'},
+  failCancel:()=>{$('pOk').classList.remove('failed');for(const id of Object.values(PG))$(id).classList.toggle('off',id!=='pHome');stack.length=1;page='home';go('base');resetSlide();renderTop('home','home',1)},
+  failRetry:()=>{$('pOk').classList.remove('failed');resetSlide();nav('conf')},
+  pin:()=>toast('Reset PIN / Password'),support:()=>toast('Opens support chat'),terms:()=>toast('Opens Terms of Service'),web:()=>toast('Opens coinwallet website'),
+  whatCwc:()=>toast('Opens the CoinWallet Centre guide'),howBind:()=>toast('Find it in CoinWallet Centre → Devices'),reset:()=>toast('Defaults restored'),permDef:()=>toast('Permissions reset to default'),resync:()=>toast('Synced just now'),
+};
+function swChips(){for(const s of ['from','to']){const b=$('pX_swap').querySelector(`[data-act="pick_${s}"]`);b.querySelector('.ti').outerHTML=ti(SW[s],'s');b.querySelector('[data-sw]').textContent=SW[s]}}
+$('phone').addEventListener('click',e=>{
+  if(e.target.closest('#scopy')){toast('Address copied');return}if(e.target.closest('#sshare')){closeSheet();return}
+  const a=e.target.closest('[data-act]');if(a&&ACT[a.dataset.act]){ACT[a.dataset.act](a);return}
+  const t=e.target.closest('.tabz span');if(t){const g=t.parentNode.dataset.g;for(const s of t.parentNode.children)s.classList.toggle('on',s===t);
+    for(const p of t.closest('.scroll').querySelectorAll(`.pane[data-g="${g}"]`))p.classList.toggle('on',p.dataset.i===t.dataset.i);if(g==='sw'){SW.tab=+t.dataset.i;quote()}return}
+  const tgl=e.target.closest('.tg');if(tgl){const on=tgl.getAttribute('aria-pressed')==='true',k=tgl.dataset.k;
+    if(k==='2fa'){if(on)sheet('dis2fa',tgl);else nav('tfa');return}
+    if(!on&&SH[k]){sheet(k,tgl);return}tgl.setAttribute('aria-pressed',String(!on));return}
+  const r=e.target.closest('.rad');if(r){for(const x of r.parentNode.querySelectorAll(`.rad[data-r="${r.dataset.r}"]`))x.classList.toggle('on',x===r);return}
+  const c=e.target.closest('.chk');if(c){c.classList.toggle('on');c.setAttribute('aria-checked',c.classList.contains('on'));refreshCta()}});
+$('phone').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-act][role=button],.chk')){e.preventDefault();e.target.click()}});
+$('phone').addEventListener('input',e=>{const t=e.target;
+  if(t.matches('[data-filter]')){const v=t.value.trim().toLowerCase();for(const el of t.closest('.scroll').querySelectorAll('.li'))el.style.display=!v||el.textContent.toLowerCase().includes(v)?'':'none'}
+  if(t.id==='amtR'){S.amt=Math.round(S.bal*t.value/100);$('amtBig').textContent=S.amt.toLocaleString()+' USDT';$('amtUsd').textContent='≈ $'+S.amt.toLocaleString()}
+  if(t.id==='aaN')$('aaC').textContent=t.value.length+'/16';
+  refreshCta()});
+// Home toolbar and BTC bar now open the real flows
+{const b=$('icons').querySelectorAll('button');b[0].onclick=()=>nav('sfrom');b[1].onclick=()=>nav('rfrom');b[2].onclick=()=>nav('swap');b[3].onclick=()=>toast('Scan opens the camera');for(const x of b)delete x.dataset.open}
+{const b=$('tR').querySelector('[data-p="mgr"]').querySelectorAll('button');b[0].onclick=()=>nav('addr');b[1].onclick=()=>nav('set')}
+$('pConf').querySelectorAll('.sec')[1].insertAdjacentHTML('beforeend',`<button data-act="fee" aria-label="Edit network fee" style="border:0;background:none;color:#c9cadb;cursor:pointer;padding:6px;margin:-6px">${IC.pen.replace('<svg','<svg width="18" height="18"')}</button>`);
+$('pfail').addEventListener('click',()=>{S.fail=!S.fail;$('pfail').textContent=S.fail?'Next send fails: on':'Next send fails: off'});
+$('pset').addEventListener('click',()=>{if(page==='home')nav('mgr','reveal');setTimeout(()=>nav('set'),page==='home'?dur+60:0)});
+$('pswap').addEventListener('click',()=>{if(page!=='home')return;nav('swap')});
+
+const ro=new ResizeObserver(render);ro.observe($('bar'));
+render();
+}
+</script>
+</body>
+</html>
